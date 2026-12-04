@@ -15,9 +15,9 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as portal-wake'
     `Interrupted` keeps it. Its answer is the sign-off (see the tool answer below).
   - **Tool answer.** Sent tool results owe an answer, on every backend: they clear `turnComplete` (`awaitsAnswer`),
     and until the answer's audio arrives (`PlaybackBusy`; `answerPending`) a `turnComplete` ends nothing. Gemini
-    3.8 completes the tool-call turn before it hears our response, then answers in a turn of its own; without this
-    its early `turnComplete` re-opened the mic between the tool and the answer. (Gemini 4 keeps that lifecycle per
-    Google's migration notes, read 2026-12-03; not yet device-checked.) The turn ends on the answer's own
+    4 completes the tool-call turn before it hears our response, then answers in a turn of its own (device-checked
+    2026-12-03); without this its early `turnComplete` would re-open the mic between the tool and the answer. The
+    turn ends on the answer's own
     `turnComplete`, or the stall if the model never answers. Gemini 2.5 sends audio before its `turnComplete`, so
     nothing waits. Not `ModelActivity`: it may be a lagging transcript of words spoken before the tool call.
   - **Stall = dead-air clock (arm-on-drain).** The server can stream a long answer's audio *ahead of
@@ -195,8 +195,8 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as portal-wake'
   (`MusicTest`). Every frame — `setup`, `audio`, `userText`, `toolResults` and `decode`
   — is pure and unit-tested (`GeminiWireFormatTest`). A tapped suggestion chip sends a **text turn** via
   `sendText`/`userText` (`realtimeInput.text` — the model answers without waiting on VAD). Mic audio goes as
-  `realtimeInput.audio`. Neither uses `clientContent` or the deprecated `mediaChunks`: Gemini 3.8 ignores both
-  (it takes `clientContent` only as initial history, which it never answers); Gemini 4 not yet device-checked.
+  `realtimeInput.audio`. Neither uses `clientContent` (the Live API takes it only as initial history) or the
+  deprecated `mediaChunks`. Gemini 4 hears `audio` and answers realtime text (device-checked 2026-12-03).
 - `conversation/tools/ToolRunner.kt` — the **Tool runner**, how one conversation's tools run: it owns the
   `ToolSet` (interface: declarations, `invoke`, `dispose` — `ToolRegistry` is the production
   one, routing unchanged: built-ins win, then external providers, then `unknown tool`), the `AfterSpeech` queue, the

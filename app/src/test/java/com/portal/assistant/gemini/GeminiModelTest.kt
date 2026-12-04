@@ -21,8 +21,13 @@ class GeminiModelTest {
         assertEquals(listOf("Gemini 2.5", "Gemini 4"), GeminiModel.AVAILABLE.map { it.name })
     }
 
-    @Test fun settingsMarksOnlyGemini4AsAlpha() {
-        assertEquals(listOf("Gemini 2.5", "Gemini 4 (Alpha)"), GeminiModel.AVAILABLE.map { it.settingsLabel })
+    @Test fun settingsListsEachModelByItsNameWithNoAlphaMark() {
+        assertEquals(listOf("Gemini 2.5", "Gemini 4"), GeminiModel.AVAILABLE.map { it.settingsLabel })
+    }
+
+    @Test fun anAlphaModelIsMarkedInSettings() {
+        val alpha = GeminiModel.Model("x", "Gemini X", googleSearch = false, alpha = true)
+        assertEquals("Gemini X (Alpha)", alpha.settingsLabel)
     }
 
     @Test fun onlyGemini25OffersGoogleSearch() {

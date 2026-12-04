@@ -423,7 +423,8 @@ class ConversationStateTest {
         assertEquals(emptySet<String>(), d.state.toolsInFlight)
     }
 
-    // Gemini 3.8 completes the tool-call turn before it hears our response, then answers in a turn of its own.
+    // Gemini 4 completes the tool-call turn before it hears our response, then answers in a turn of its own
+    // (device-checked 2026-12-03).
     private fun answerAfter(toolTurn: List<Event>): List<Event> =
         listOf(Event.Ready, Event.ToolCallReceived(listOf(fc("c1")))) + toolTurn +
             listOf(Event.ModelActivity, Event.PlaybackBusy, Event.TurnComplete, Event.PlaybackIdle)
@@ -621,8 +622,8 @@ class ConversationStateTest {
     }
 
     @Test fun theToolCallTurnsOwnTurnCompleteArrivingAfterTheResultsDoesNotEndTheFinalTurn() {
-        // Gemini 3.8 completes the tool-call turn before it hears our response, and a fast tool's result is sent
-        // before that turnComplete lands; the sign-off then comes as its own turn.
+        // Gemini 4 completes the tool-call turn before it hears our response (device-checked 2026-12-03), and a fast
+        // tool's result is sent before that turnComplete lands; the sign-off then comes as its own turn.
         val toolTurn = listOf(
             Event.Ready,
             Event.ToolCallReceived(listOf(fc("c1"))),
