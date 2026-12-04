@@ -22,6 +22,12 @@
   window's opening words aren't clipped (a one-breath *wake* swoop stays gated by portal-wake's detection
   upstream — see Known limitations). The **"goodbye" fast-exit** later shipped as the **final turn**:
   `portal.end_conversation` makes the current turn end the conversation instead of re-listening.
+- **Gemini 4 replaces Gemini 3.8.** (2026-12-03) Settings → Model offers Gemini 2.5 (default) and
+  Gemini 4 (`gemini-4-live`); a saved `gemini-3.8-live` falls back to Gemini 2.5. Same lookups as 3.8
+  (Weather, Web search with the Search key; no Google Search, see ADR 0002's addendum). No wire changes: setup sends
+  no `thinking_level`, so Gemini 4 runs its fast default mode, which Google says keeps 3.8's `turnComplete` and
+  function-calling lifecycle. Device-checked on a gen2 on 2026-12-03 (`.scratch/gemini-4/issues/01`): same frames and
+  tool-turn lifecycle as 3.8, all lookups and tools work, so it shipped without the "(Alpha)" mark it started with.
 
 ## Known limitations
 

@@ -2,7 +2,7 @@
 
 **Phase 3 — chat UI.** ✅ Built. A foreground Compose chat (`ui/ConversationScreen` + `theme/`, with the
   bundled **Inter** typeface in `theme/Type` so the brand doesn't depend on the device font) in our
-  warm-orange **"Jarvis"** identity (the Model's name — `GeminiModel.Model.name`, e.g. "Gemini 3.8" — as a
+  warm-orange **"Jarvis"** identity (the Model's name — `GeminiModel.Model.name`, e.g. "Gemini 4" — as a
   subtitle). It renders three center states by
   `(turns, phase)`:
   - **Idle home:** an ambient clock/date, the greeting, and a short row of **static suggestion chips**

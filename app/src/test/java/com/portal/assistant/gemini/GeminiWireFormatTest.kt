@@ -242,7 +242,7 @@ class GeminiWireFormatTest {
     // ---- outbound frames ---------------------------------------------------------------------------
 
     @Test fun audioIsBase64PcmInRealtimeInputAudio() {
-        // `audio`, not the deprecated `mediaChunks`: Gemini 3.8 ignores mediaChunks (device-checked 2026-10-27).
+        // `audio`, not the deprecated `mediaChunks`: Gemini 4 hears `audio` (device-checked 2026-12-03).
         val realtimeInput = wireFormat.audio(byteArrayOf(1, 2, 3)).json().getJSONObject("realtimeInput")
         assertFalse(realtimeInput.has("mediaChunks"))
         val audio = realtimeInput.getJSONObject("audio")
@@ -251,8 +251,8 @@ class GeminiWireFormatTest {
     }
 
     @Test fun userTextIsRealtimeInputText() {
-        // Realtime text, not a `clientContent` turn: Gemini 3.8 takes clientContent only as initial history and
-        // never answers it; realtime text gets an answer on both models (device-checked 2026-10-27).
+        // Realtime text, not a `clientContent` turn (the Live API takes that only as initial history): realtime
+        // text gets an answer on both models (device-checked on Gemini 2.5 2026-10-27, on Gemini 4 2026-12-03).
         val frame = wireFormat.userText("what's the weather?").json()
         assertFalse(frame.has("clientContent"))
         assertEquals("what's the weather?", frame.getJSONObject("realtimeInput").getString("text"))

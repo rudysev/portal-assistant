@@ -169,7 +169,7 @@ class VoiceBackendTest {
 
     @Test
     fun `a session without Google Search keeps the function declarations`() {
-        val tools = geminiSetup(GEMINI_3_8, listOf(getTime)).getJSONArray("tools")
+        val tools = geminiSetup(GEMINI_4, listOf(getTime)).getJSONArray("tools")
         assertEquals(1, tools.length())
         assertFalse(tools.getJSONObject(0).has("googleSearch"))
         assertEquals(
@@ -179,16 +179,16 @@ class VoiceBackendTest {
     }
 
     @Test
-    fun `Gemini 3_8 with no declarations sends no tools at all`() {
+    fun `Gemini 4 with no declarations sends no tools at all`() {
         // The Live API rejects an empty tools array or an empty functionDeclarations, so neither is ever sent.
-        assertFalse(geminiSetup(GEMINI_3_8).has("tools"))
+        assertFalse(geminiSetup(GEMINI_4).has("tools"))
     }
 
     @Test
     fun `no model declares a history config`() {
         // The opening text turn is realtime text, so no model needs clientContent declared as initial history.
         assertFalse(geminiSetup(GEMINI_2_5).has("historyConfig"))
-        assertFalse(geminiSetup(GEMINI_3_8).has("historyConfig"))
+        assertFalse(geminiSetup(GEMINI_4).has("historyConfig"))
     }
 
     @Test
@@ -270,6 +270,6 @@ class VoiceBackendTest {
     private companion object {
         // Literal ids, not the catalog's, so a renamed id fails here rather than passing by construction.
         const val GEMINI_2_5 = "gemini-2.5-flash-native-audio-latest"
-        const val GEMINI_3_8 = "gemini-3.8-live"
+        const val GEMINI_4 = "gemini-4-live"
     }
 }

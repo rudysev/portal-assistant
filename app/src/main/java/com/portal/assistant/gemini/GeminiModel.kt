@@ -22,7 +22,7 @@ object GeminiModel {
     /** Models the user can pick in Settings, in the order they're listed — [DEFAULT] first. */
     val AVAILABLE: List<Model> = listOf(
         DEFAULT,
-        Model("gemini-3.8-live", "Gemini 3.8", googleSearch = false, alpha = true),
+        Model("gemini-4-live", "Gemini 4", googleSearch = false),
     )
 
     /** The offered Model with [id], or null when it isn't (or is no longer) offered. */
