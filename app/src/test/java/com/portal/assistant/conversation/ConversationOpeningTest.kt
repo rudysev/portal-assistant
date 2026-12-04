@@ -267,7 +267,7 @@ class ConversationOpeningTest {
         assertTrue(opening.sessionPrompt.contains(CLOSING_RULE))
     }
 
-    @Test fun gemini38DeclaresTheWeatherToolAndGemini25DoesNot() {
+    @Test fun gemini4DeclaresTheWeatherToolAndGemini25DoesNot() {
         // The real Weather declaration, as the tool registry registers it, against the real Model catalog.
         val weather = Weather(LookupHttp { error("not called") }, { error("not called") }, { Locale.US }, { 0L })
         val registered = listOf(getTime, weather.declaration)
@@ -280,14 +280,14 @@ class ConversationOpeningTest {
             ),
         )
 
-        val on38 = openOn("gemini-3.8-live")
-        assertEquals(listOf("portal.get_time", "portal.get_weather"), declaredNames(on38))
+        val on4 = openOn("gemini-4-live")
+        assertEquals(listOf("portal.get_time", "portal.get_weather"), declaredNames(on4))
 
         val on25 = openOn(GeminiModel.DEFAULT.id)
         assertEquals(listOf("portal.get_time"), declaredNames(on25))
     }
 
-    @Test fun gemini38WithASearchKeyDeclaresWebSearchAndOtherwiseItIsNot() {
+    @Test fun gemini4WithASearchKeyDeclaresWebSearchAndOtherwiseItIsNot() {
         // The real lookup declarations, as the tool registry registers them, against the real Model catalog.
         val weather = Weather(LookupHttp { error("not called") }, { error("not called") }, { Locale.US }, { 0L })
         val webSearch = WebSearch(LookupHttp { error("not called") }, { error("not called") }) { error("not called") }
@@ -302,11 +302,11 @@ class ConversationOpeningTest {
             ),
         )
 
-        val withKey = openOn("gemini-3.8-live", searchKey = true)
+        val withKey = openOn("gemini-4-live", searchKey = true)
         assertEquals(listOf("portal.get_time", "portal.get_weather", "portal.web_search"), declaredNames(withKey))
 
         for ((label, opening) in listOf(
-            "3.8 without a key" to openOn("gemini-3.8-live", searchKey = false),
+            "4 without a key" to openOn("gemini-4-live", searchKey = false),
             "2.5 with a key" to openOn(GeminiModel.DEFAULT.id, searchKey = true),
         )) {
             assertFalse(label, "portal.web_search" in declaredNames(opening))

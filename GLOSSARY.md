@@ -30,8 +30,8 @@ No Speaker chosen — Gemini picks its own voice. Every install starts here, and
 _Avoid_: Default speaker, Puck (not known to be Gemini's default), none
 
 **Model**:
-The Gemini model a conversation runs on, chosen in Settings (Gemini 2.5, the default, or Gemini 3.8), and called by
-that name everywhere it's shown; Settings also marks Gemini 3.8 "(Alpha)". Read when a
+The Gemini model a conversation runs on, chosen in Settings (Gemini 2.5, the default, or Gemini 4), and called by
+that name everywhere it's shown; Settings also marks Gemini 4 "(Alpha)". Read when a
 conversation opens, so a change applies to the next one. Only exists for the Gemini voice backend.
 _Avoid_: Backend (that's Gemini vs local), engine, version
 
@@ -46,7 +46,7 @@ The lookup some models offer natively (Gemini 2.5 today). A model with it gets n
 _Avoid_: Grounding, ground search
 
 **Web search**:
-Jarvis's own lookup for live information, in a conversation without Google Search (Gemini 3.8; the local
+Jarvis's own lookup for live information, in a conversation without Google Search (Gemini 4; the local
 backend gets no lookups). Only with a Search key.
 _Avoid_: Google Search (that's the model's own)
 

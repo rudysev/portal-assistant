@@ -125,8 +125,9 @@ sealed interface Action {
  *   until the conversation ends (an [Event.Interrupted] keeps it).
  * @param answerPending tool results were sent and no answer audio ([Event.PlaybackBusy]) has arrived since. A
  *   [Event.TurnComplete] meanwhile is the tool-call turn's own, not the answer's (Gemini 3.8 completes that turn
- *   before it hears our response, then answers in a turn of its own), so it ends nothing; the stall covers a model
- *   that never answers. Only audio counts as the answer: an [Event.ModelActivity] may be a lagging transcript of
+ *   before it hears our response, then answers in a turn of its own; Gemini 4 keeps that lifecycle per
+ *   Google's migration notes, not yet device-checked), so it ends nothing; the stall covers a model that never
+ *   answers. Only audio counts as the answer: an [Event.ModelActivity] may be a lagging transcript of
  *   words spoken before the tool call. A final turn's answer is its sign-off.
  */
 data class ConversationState(

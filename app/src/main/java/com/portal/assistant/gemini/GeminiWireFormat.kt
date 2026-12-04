@@ -85,7 +85,7 @@ class GeminiWireFormat(
 
     /**
      * One chunk of 16 kHz mono 16-bit PCM mic audio, base64 in `realtimeInput.audio`. Not the deprecated
-     * `mediaChunks`: Gemini 3.8 ignores it (device-checked 2026-10-27).
+     * `mediaChunks`: Gemini 3.8 ignores it (device-checked 2026-10-27); Gemini 4 not yet device-checked.
      */
     override fun audio(pcm: ByteArray): Frame {
         val base64Pcm = Base64.getEncoder().encodeToString(pcm)
@@ -99,7 +99,7 @@ class GeminiWireFormat(
     /**
      * One text turn as the user (e.g. a tapped suggestion), as `realtimeInput.text`: the model answers it like a
      * finished spoken turn. Not a `clientContent` turn: Gemini 3.8 takes clientContent only as initial history and
-     * never answers it (device-checked 2026-10-27).
+     * never answers it (device-checked 2026-10-27); Gemini 4 not yet device-checked.
      */
     override fun userText(text: String): Frame =
         JSONObject().put("realtimeInput", JSONObject().put("text", text)).toFrame()
