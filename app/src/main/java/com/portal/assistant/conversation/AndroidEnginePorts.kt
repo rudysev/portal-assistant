@@ -20,6 +20,7 @@ import com.portal.commons.DebugLog
 import com.portal.commons.PcmCapture
 import com.portal.commons.audio.AudioRecordPcmDevice
 import com.portal.commons.audio.CaptureLoss
+import com.portal.commons.audio.outputPlaying
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -36,7 +37,7 @@ fun AssistantEngine.Companion.create(
     return AssistantEngine(
         backendChoice = backendChoice,
         clock = MainLooperClock(),
-        audio = DeviceAudio(hush),
+        audio = DeviceAudio(hush, outputPlaying(appContext)),
         sink = HubSink(setRecording = overlay::setRecording, inForeground = { UiVisibility.inForeground }),
         openingReads = PrefsOpeningReads(appContext),
         toolRunners = { deliver -> ToolRunner.create(appContext, deliver, hush) },
@@ -75,14 +76,15 @@ internal class MainLooperClock : EngineClock {
  *
  * Digital silence rebuilds too: on Portal+ gen1 the system silences our open input when the app leaves the foreground
  * mid-conversation (Home pressed), and only a reopened mic hears again. [SILENCE_WINDOW_MS] is kept short so the
- * user's first words after Home aren't lost.
+ * user's first words after Home aren't lost. Silence while [outputPlaying] says the speaker plays doesn't count: Portal
+ * gen2's HAL zeroes the mic during a loud reply (an echo gate), and the mic is muted while SPEAKING anyway.
  *
  * A capture that dies on its own (the mic won't open, a rebuild fails, the stream stays digitally silent after its
  * rebuild) is only logged with its [CaptureLoss] cause; the turn then goes quiet until the no-speech timer ends it.
  *
  * Caller must hold RECORD_AUDIO. The frame handler runs on the capture thread; keep it cheap and non-blocking.
  */
-internal class DeviceAudio(private val hush: Hush) : EngineAudio {
+internal class DeviceAudio(private val hush: Hush, outputPlaying: () -> Boolean) : EngineAudio {
     private val player = PcmPlayer()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val mic = PcmCapture(
@@ -92,7 +94,7 @@ internal class DeviceAudio(private val hush: Hush) : EngineAudio {
         threadName = "assistant-capture",
         policy = CapturePolicy(
             idleRebuildMs = CapturePolicy.DEFAULT_IDLE_REBUILD_MS,
-            silence = CapturePolicy.Silence(SILENCE_WINDOW_MS, rebuildFirst = true),
+            silence = CapturePolicy.Silence(SILENCE_WINDOW_MS, rebuildFirst = true, outputPlaying = outputPlaying),
         ),
     )
 
