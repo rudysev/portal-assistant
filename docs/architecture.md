@@ -17,7 +17,7 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as portal-wake'
     and until the answer's audio arrives (`PlaybackBusy`; `answerPending`) a `turnComplete` ends nothing. Gemini
     3.8 completes the tool-call turn before it hears our response, then answers in a turn of its own; without this
     its early `turnComplete` re-opened the mic between the tool and the answer. (Gemini 4 keeps that lifecycle per
-    Google's migration notes; not yet device-checked.) The turn ends on the answer's own
+    Google's migration notes, read 2026-12-03; not yet device-checked.) The turn ends on the answer's own
     `turnComplete`, or the stall if the model never answers. Gemini 2.5 sends audio before its `turnComplete`, so
     nothing waits. Not `ModelActivity`: it may be a lagging transcript of words spoken before the tool call.
   - **Stall = dead-air clock (arm-on-drain).** The server can stream a long answer's audio *ahead of
