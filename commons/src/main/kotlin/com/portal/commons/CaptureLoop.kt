@@ -31,7 +31,8 @@ import java.util.concurrent.TimeUnit
  * capture. Real mics never produce exact zeros for that long, even in a quiet room (checked on Portal+ gen1), so there
  * is no tolerance band. The window is counted in samples, not on a clock, and starts again at every open, every
  * rebuild and every non-zero sample. A frame is counted against it once delivered: [Action.Deliver.then] carries that
- * decision.
+ * decision. A frame that ends in silence while [CapturePolicy.Silence.outputPlaying] says output plays restarts the
+ * window instead: the zeros are the device's echo gate (Portal gen2 zeroes the mic while the speaker plays loud).
  */
 internal class CaptureLoop(policy: CapturePolicy, openedAtNs: Long) {
     private val rebuildAfterReadFailures = policy.rebuildAfterReadFailures
@@ -98,6 +99,7 @@ internal class CaptureLoop(policy: CapturePolicy, openedAtNs: Long) {
         val runBefore = zeroSamples
         zeroSamples = trailingZeroSamples(runBefore)
         if (zeroSamples < runBefore + FRAME_SAMPLES) silenceRebuilt = false // a sample heard: the stream is live
+        if (zeroSamples > 0 && rule.outputPlaying()) zeroSamples = 0 // the speaker's echo gate, not a silenced capture
         val reason = "digital silence for ${rule.windowMs}ms"
         return when {
             zeroSamples < window -> next()

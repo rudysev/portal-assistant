@@ -222,6 +222,47 @@ class CaptureLoopTest {
         assertEquals(SILENCED, loop.deliver(sample = 0))
     }
 
+    @Test
+    fun whileOutputPlaysDigitalSilenceIsNoLoss() {
+        // Portal gen2's audio HAL feeds exact zeros to every input source while the speaker plays loud enough (an echo
+        // gate below Android): that is no silenced capture, so it neither rebuilds nor ends, rebuildFirst or not.
+        for (rebuildFirst in listOf(false, true)) {
+            val silence = Silence(SILENCE_WINDOW_MS, rebuildFirst, outputPlaying = { true })
+            val loop = CaptureLoop(CapturePolicy(silence = silence), openedAtNs = 0)
+            loop.first()
+
+            repeat(3 * FRAMES_IN_WINDOW) {
+                assertEquals("no loss (rebuildFirst=$rebuildFirst)", Action.Read(FRAME), loop.deliver(sample = 0))
+            }
+        }
+    }
+
+    @Test
+    fun onceOutputStopsAWindowOfSilenceIsALossAgain() {
+        // Zeros delivered while output plays don't count: once it stops, the window still takes a full 20 frames.
+        var playing = true
+        val silence = Silence(SILENCE_WINDOW_MS, outputPlaying = { playing })
+        val loop = CaptureLoop(CapturePolicy(silence = silence), openedAtNs = 0)
+        loop.first()
+        repeat(FRAMES_IN_WINDOW - 1) { loop.deliver(sample = 0) }
+
+        playing = false
+        repeat(FRAMES_IN_WINDOW - 1) { assertEquals(Action.Read(FRAME), loop.deliver(sample = 0)) }
+        assertEquals(SILENCED, loop.deliver(sample = 0))
+    }
+
+    @Test
+    fun aLiveMicNeverAsksWhetherOutputPlays() {
+        // The question is a binder call on Android: only a frame that ends in digital silence asks it.
+        var asked = 0
+        val silence = Silence(SILENCE_WINDOW_MS, outputPlaying = { asked++ > Int.MIN_VALUE })
+        val loop = CaptureLoop(CapturePolicy(silence = silence), openedAtNs = 0)
+        loop.first()
+        repeat(FRAMES_IN_WINDOW) { loop.onRead(ByteArray(FRAME) { 1 }, FRAME, nowNs = 0) }
+
+        assertEquals(0, asked)
+    }
+
     /**
      * Feeds one full frame whose first sample is [sample] and the rest digital silence, and returns what the loop does
      * once that frame is delivered.

@@ -23,8 +23,18 @@ data class CapturePolicy(
      * even in a quiet room. With [rebuildFirst], a full window first rebuilds the device, once per silence: Portal+
      * gen1 silences a client's open input when its app leaves the foreground, and a reopen is live again. Only a
      * window that follows that rebuild with no sample heard in between then ends capture.
+     *
+     * [outputPlaying] says whether the device is playing audio right now. Zeros delivered while it is true don't
+     * count toward the window: Portal gen2's audio HAL feeds exact zeros to every input source while the speaker plays
+     * loud enough (an echo gate below Android; from media volume 4 of 18, runs of 0.5–5 s), which is no silenced
+     * capture. It is asked only for a frame that ends in digital silence, on the capture thread, so a live mic never
+     * asks it. The default never defers.
      */
-    data class Silence(val windowMs: Long, val rebuildFirst: Boolean = false)
+    data class Silence(
+        val windowMs: Long,
+        val rebuildFirst: Boolean = false,
+        val outputPlaying: () -> Boolean = { false },
+    )
 
     companion object {
         /**

@@ -53,12 +53,15 @@ class WakeMicEngine internal constructor(
     newLoader: (WakeModel) -> VoskModelLoader,
     // Monotonic milliseconds, for the wake detector's handoff cooldown and idle reset. Injected so tests drive time.
     clock: () -> Long = { TimeUnit.NANOSECONDS.toMillis(System.nanoTime()) },
+    // Whether the speaker plays now: its echo-gate zeros are no silenced capture (see CapturePolicy.Silence).
+    outputPlaying: () -> Boolean = { false },
 ) {
     constructor(context: Context, config: WakeMicConfig) : this(
         config,
         ::AudioRecordPcmDevice,
         WakeCallbackThreads.mainThreadPoster(),
         newLoader = { LibVoskModelLoader(context, it) },
+        outputPlaying = outputPlaying(context),
     )
 
     // The wake policy, passed on every start() so a start() during an open request joins it. PcmCapture runs its
@@ -84,7 +87,7 @@ class WakeMicEngine internal constructor(
         policy = CapturePolicy(
             rebuildAfterReadFailures = MIC_READ_FAILURES_BEFORE_REBUILD,
             idleRebuildMs = CapturePolicy.DEFAULT_IDLE_REBUILD_MS,
-            silence = CapturePolicy.Silence(SILENCE_WINDOW_MS),
+            silence = CapturePolicy.Silence(SILENCE_WINDOW_MS, outputPlaying = outputPlaying),
         ),
         onClosed = { detector.close() },
     )

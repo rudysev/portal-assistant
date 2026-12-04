@@ -49,5 +49,5 @@ The module every app captures the mic through, one **capture request** at a time
 _Avoid_: capture session (the single-use capture underneath, internal to it), mic capture
 
 **Capture loss**:
-Capture is not running, or is running but delivering no audio, during a **capture request** for a reason the consumer did not ask for. It ends the request. Reported at most once per capture request, with one of three causes: **not granted** (the mic could not be opened), **dropped** (capture was running and died, including a failed rebuild) or **silenced** (capture is running but delivers only digital silence, whatever the reason).
+Capture is not running, or is running but delivering no audio, during a **capture request** for a reason the consumer did not ask for. It ends the request. Reported at most once per capture request, with one of three causes: **not granted** (the mic could not be opened), **dropped** (capture was running and died, including a failed rebuild) or **silenced** (capture is running but delivers only digital silence, whatever the reason, except while the device plays audio: Portal gen2 zeroes the mic while its speaker plays loud, an echo gate, which is no loss).
 _Avoid_: capture stopped (a requested pause also stops capture), mic error
