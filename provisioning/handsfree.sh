@@ -78,15 +78,16 @@ restore_hey_alexa() {
   fi
 }
 
-# True when the PiP anchor is in the pinned stack: its record inside a "Stack #N: ... mode=pinned" section of
-# `dumpsys activity activities`. A record anywhere else (a fullscreen stack, e.g. finishing after a failed PiP entry)
-# isn't a pinned anchor. A section ends at the next stack, or at a line indented two spaces or less.
+# True when the PiP anchor is in the pinned stack: one of its records (indented four or more spaces) inside a
+# "  Stack #N: ... mode=pinned" section of `dumpsys activity activities`. A record anywhere else (a fullscreen stack,
+# e.g. finishing after a failed PiP entry) isn't a pinned anchor, nor is the two-space "ResumedActivity:" trailer.
+# A section ends at the next stack or at a line indented less than two spaces.
 ANCHOR_ACTIVITY="${ANCHOR_ACTIVITY:-PipAnchorActivity}"
 anchor_pinned() {
   dev_out "dumpsys activity activities" | awk -v anchor="$PKG/.$ANCHOR_ACTIVITY" '
     /^ *Stack #[0-9]+:/ { pinned = ($0 ~ /mode=pinned/); next }
-    /^[^ ]/ || /^ [^ ]/ || /^  [^ ]/ { pinned = 0 }
-    pinned && index($0, anchor) { found = 1 }
+    /^[^ ]/ || /^ [^ ]/ { pinned = 0 }
+    pinned && /^    / && index($0, anchor) { found = 1 }
     END { exit !found }'
 }
 

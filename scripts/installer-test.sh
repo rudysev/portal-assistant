@@ -45,15 +45,17 @@ case "$*" in
   *"&& echo yes"*) echo yes ;;   # a Gemini / Search key is already on the device: no prompts
   *"am broadcast"*STANDBY*) touch "$D/standby" ;;
   *"dumpsys activity activities"*) # the layout of a gen1's dump, trimmed
-    anchor="      * Hist #0: ActivityRecord{4e1 u0 com.portal.assistant/.PipAnchorActivity t12}"
+    record="ActivityRecord{4e1 u0 com.portal.assistant/.PipAnchorActivity t12}"
+    stack() { printf '\n  Stack #%s: type=standard mode=%s\n  isSleeping=false\n  mBounds=Rect(0, 0 - 0, 0)\n' "$1" "$2"
+              printf '    Task id #12\n    * TaskRecord{9a2 #12 A=com.portal.assistant.pipanchor}\n'
+              printf '      * Hist #0: %s\n\n    Running activities (most recent first):\n' "$record"; }
     echo "Display #0 (activities from top to bottom):"
-    if [ -f "$D/standby" ] && [ ! -f "$D/no-anchor" ] && [ ! -f "$D/unpinned-anchor" ]; then
-      printf '  Stack #5: type=standard mode=pinned\n    * TaskRecord{9a2 #12 A=com.portal.assistant.anchor}\n%s\n' "$anchor"
-    fi
-    printf '  Stack #0: type=home mode=fullscreen\n      * Hist #0: ActivityRecord{1c u0 com.immortal.launcher/.HomeActivity t3}\n'
-    if [ -f "$D/standby" ] && [ -f "$D/unpinned-anchor" ]; then
-      printf '  Stack #3: type=standard mode=fullscreen\n%s\n' "$anchor"
-    fi
+    if [ -f "$D/standby" ] && [ ! -f "$D/no-anchor" ] && [ ! -f "$D/unpinned-anchor" ]; then stack 5 pinned; fi
+    if [ -f "$D/unpinned-anchor" ]; then stack 5 pinned | sed '/Task id/,$d'; fi # an empty pinned stack
+    printf '\n  Stack #0: type=home mode=fullscreen\n  isSleeping=false\n'
+    printf '      * Hist #0: ActivityRecord{1c u0 com.immortal.launcher/.HomeActivity t3}\n'
+    if [ -f "$D/standby" ] && [ -f "$D/unpinned-anchor" ]; then stack 3 fullscreen; fi
+    printf '\n  ResumedActivity: %s\n' "$record" # the trailer after the last stack
     echo "  mFocusedStack=ActivityStack{137 stackId=0 type=home mode=fullscreen visible=true}"
     echo "   mPinnedStack=ActivityStack{927 stackId=5 type=standard mode=pinned visible=true}" ;;
 esac

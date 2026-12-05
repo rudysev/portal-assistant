@@ -399,17 +399,18 @@ function HeyAlexa-State {
   return "off"
 }
 
-# True when the PiP anchor (Jarvis's corner window) is in the pinned stack: its record inside a
-# "Stack #N: ... mode=pinned" section of `dumpsys activity activities` (mirror of handsfree.sh's anchor_pinned). A
-# record anywhere else (a fullscreen stack, e.g. finishing after a failed PiP entry) isn't a pinned anchor. A section
-# ends at the next stack, or at a line indented two spaces or less.
+# True when the PiP anchor (Jarvis's corner window) is in the pinned stack: one of its records (indented four or more
+# spaces) inside a "  Stack #N: ... mode=pinned" section of `dumpsys activity activities` (mirror of handsfree.sh's
+# anchor_pinned). A record anywhere else (a fullscreen stack, e.g. finishing after a failed PiP entry) isn't a pinned
+# anchor, nor is the two-space "ResumedActivity:" trailer. A section ends at the next stack or at a line indented less
+# than two spaces.
 function Anchor-Pinned {
   $anchor = "$($cfg["PKG"])/.PipAnchorActivity"
   $pinned = $false
   foreach ($line in @(A shell "dumpsys activity activities")) {
     if ($line -match '^ *Stack #\d+:') { $pinned = $line -match 'mode=pinned'; continue }
-    if ($line -match '^ {0,2}\S') { $pinned = $false }
-    if ($pinned -and $line.Contains($anchor)) { return $true }
+    if ($line -match '^ ?\S') { $pinned = $false }
+    if ($pinned -and $line -match '^    ' -and $line.Contains($anchor)) { return $true }
   }
   return $false
 }
