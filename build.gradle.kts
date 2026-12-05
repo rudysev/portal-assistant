@@ -1,5 +1,10 @@
 plugins {
   alias(libs.plugins.android.application) apply false
+  // :commons-android (the Android capture/wake shells) and Android Lint on the pure-JVM :commons.
+  alias(libs.plugins.android.library) apply false
+  alias(libs.plugins.android.lint) apply false
+  // The pure-JVM :commons module. Same `kotlin` version as kotlin.android below.
+  alias(libs.plugins.kotlin.jvm) apply false
   // Only puts KGP `libs.versions.kotlin` on the build classpath, overriding the older KGP that AGP's built-in Kotlin
   // depends on. Never applied: AGP 9 registers the Kotlin support itself.
   alias(libs.plugins.kotlin.android) apply false
