@@ -50,7 +50,7 @@ object WakeMatcher {
      * Decoded words accepted as the [LEAD] (open recognition mishears it): "hey" tolerates "hay" (Vosk's frequent
      * mishearing); `a`, `hi`, and `he` were deliberately *not* added as too-common lead-ins that widened false fires.
      */
-    val LEADS: Set<String> = setOf("hey", "hay")
+    val LEADS: Set<String> = setOf(LEAD, "hay")
 
     /**
      * **Decoys**: words that sound like [KEYWORD], added to the wake decoder's grammar so ordinary speech has a closer
