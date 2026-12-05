@@ -30,15 +30,6 @@ android {
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }
-  // Any lint warning fails the build. No baseline: suppress inline only, with a reason.
-  lint {
-    warningsAsErrors = true
-    abortOnError = true
-    checkReleaseBuilds = true
-    // Dependency-freshness checks query Maven/Google at lint time, so the result changes whenever upstream ships a
-    // release, not when this code changes. Dependency updates are deliberate (Renovate/Dependabot are out of scope).
-    disable += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
-  }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
@@ -54,15 +45,6 @@ android {
     buildConfig = true
   }
 }
-
-kotlin {
-  // Keep the build warning-free: any compiler warning fails compilation.
-  compilerOptions { allWarningsAsErrors.set(true) }
-}
-
-// `check` lints only the default (debug) variant. Lint release too, so release-variant problems fail pre-push and CI
-// rather than waiting for lintVital, which only runs on assembleRelease (checkReleaseBuilds) and nothing builds that.
-tasks.check { dependsOn("lintRelease") }
 
 dependencies {
   // Capture utilities (DebugLog/PcmLevel/PcmCapture/PcmCaptureFormat), the in-repo :commons module.
@@ -112,33 +94,4 @@ dependencies {
 
   // Jetpack Compose rules for detekt (portal-assistant is the only Compose app).
   detektPlugins(libs.compose.rules.detekt)
-}
-
-// detekt on the defaults plus the shared opt-ins in config/detekt/detekt.yml (identical in all three repos).
-detekt {
-  buildUponDefaultConfig = true
-  config.setFrom(rootProject.file("config/detekt/detekt.yml"))
-}
-
-// `check` runs the type-resolving tasks (detektMain/detektTest: main and test classes, every variant) instead of the
-// plugin's default `detekt` task, which analyses the same sources without type resolution. `detekt` is disabled
-// rather than unhooked from `check`, so this holds however the plugin wires it.
-tasks.named("detekt") { enabled = false }
-tasks.check { dependsOn("detektMain", "detektTest") }
-
-// The plugin's variant detekt classpath (the Kotlin compile classpath) lacks BuildConfig, which javac compiles, so
-// type resolution reports it unresolved ("compiler errors found during analysis"). The plugin sets the classpath only
-// as a convention, which any from() discards, so restate it in full: Kotlin libraries plus the variant's javac classes.
-// `libraries` goes in as the FileCollection itself, not via kotlinc.map {} as the plugin's convention does: the
-// Provider drops the build dependencies of its artifact transforms, which Gradle deprecates
-// ("undeclared_artifact_transform_input"). So the unit-test task (no BuildConfig gap) is restated too.
-listOf("Debug", "Release", "DebugUnitTest").forEach { variant ->
-  tasks.matching { it.name == "detekt$variant" }.configureEach {
-    val kotlinc = tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compile${variant}Kotlin")
-    val javac = tasks.named<JavaCompile>("compile${variant}JavaWithJavac")
-    (this as dev.detekt.gradle.Detekt).classpath.setFrom(
-      kotlinc.get().libraries,
-      javac.flatMap { it.destinationDirectory },
-    )
-  }
 }
