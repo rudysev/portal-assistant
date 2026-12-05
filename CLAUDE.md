@@ -20,7 +20,6 @@ end → ends at turn end). Deferred: better ASR, weather glance. Human docs: `RE
 ## Commands
 
 ```bash
-git submodule update --init --recursive   # from the portal-apps workspace (needs ../portal-commons)
 ./gradlew check           # unit tests + Lint + detekt + ktlint; pre-push runs this
 ./gradlew formatKotlin    # fix ktlint style
 ./gradlew assembleDebug   # JDK 21 + Android SDK

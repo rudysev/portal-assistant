@@ -300,9 +300,9 @@ and Android adapters, and `tools/lookup/` = the Lookups (the `LookupHttp` port +
 `TranscriptView.kt` the transcript, `TimerCards.kt` and `ConversationControls.kt` the rest), `SettingsScreen` (its
 sections, with `SpeakerSettings.kt`, `ConnectionSettings.kt` and the shared `SettingsComponents.kt`),
 `AudioVisualizer`, `theme/` (warm-orange `Theme` + bundled-Inter `Type`), `RecordingOverlay` (the background
-bar) + `UiVisibility` (foreground flag, read only for the orange bar) · `MainActivity` (launcher + tap-to-talk + chip-send). **Shared code from `portal-commons`** (the sibling `../portal-commons`): pure-JVM
-`com.portal:commons` (`DebugLog`, `PcmLevel`, `PcmCapture`/`PcmDevice`, `PcmCaptureFormat`) +
-the Android-library `com.portal:commons-android` (`com.portal.commons.audio.AudioRecordPcmDevice`, the
+bar) + `UiVisibility` (foreground flag, read only for the orange bar) · `MainActivity` (launcher + tap-to-talk + chip-send). **Capture and wake modules** (imported from portal-commons with its history, packages unchanged): pure-JVM
+`:commons` (`DebugLog`, `PcmLevel`, `PcmCapture`/`PcmDevice`, `PcmCaptureFormat`) +
+the Android-library `:commons-android` (`com.portal.commons.audio.AudioRecordPcmDevice`, the
 shared mic shell, plus `WakeMicEngine` / `WakeMicConfig` / `WakeModel.Unpacked` for the
 gen2 foreground detector). Two plugin contracts are **not** shared deps — we mirror their literal strings: the outbound
 `ToolContract` is **local to this app** (`conversation/tools/ToolContract`); the inbound wake contract

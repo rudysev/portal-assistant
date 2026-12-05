@@ -1,21 +1,15 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-  kotlin("jvm")
+  alias(libs.plugins.kotlin.jvm)
   // Android Lint on a pure-JVM module, so :commons gets the same gate as :commons-android.
-  id("com.android.lint")
-  id("com.autonomousapps.dependency-analysis") // `buildHealth` advice; version pinned in the root build
-  id("org.jmailen.kotlinter")
-  id("dev.detekt")
+  alias(libs.plugins.android.lint)
+  alias(libs.plugins.dependency.analysis) // `buildHealth` advice; see the root build
+  alias(libs.plugins.kotlinter)
+  alias(libs.plugins.detekt)
 }
 
-// Coordinates used by consuming apps via Gradle composite build (`includeBuild`) dependency
-// substitution: an app declares `implementation("com.portal:commons")` and Gradle wires it to this
-// project. See the project README.
-group = "com.portal"
-version = "0.1.0"
-
-// Target Java 11 bytecode so the artifact is consumable by the Portal apps (AGP compileOptions 11),
+// Target Java 11 bytecode so :app (AGP compileOptions 11) can consume it,
 // regardless of the JDK that runs the build. No toolchain download required.
 java {
   sourceCompatibility = JavaVersion.VERSION_11
@@ -41,7 +35,7 @@ lint {
 }
 
 dependencies {
-  testImplementation("junit:junit:4.13.2")
+  testImplementation(libs.junit)
 }
 
 tasks.test {

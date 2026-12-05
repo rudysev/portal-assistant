@@ -65,11 +65,10 @@ kotlin {
 tasks.check { dependsOn("lintRelease") }
 
 dependencies {
-  // Shared utilities (DebugLog/PcmLevel/PcmCapture/PcmCaptureFormat); composite-build substituted from
-  // ./commons.
-  implementation(libs.portal.commons)
-  // Shared Android shells (AudioRecordPcmDevice); composite-build substituted from ./commons-android.
-  implementation(libs.portal.commons.android)
+  // Capture utilities (DebugLog/PcmLevel/PcmCapture/PcmCaptureFormat), the in-repo :commons module.
+  implementation(project(":commons"))
+  // Android capture and wake shells (AudioRecordPcmDevice, WakeDetector), the in-repo :commons-android module.
+  implementation(project(":commons-android"))
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.activity)
   implementation(libs.androidx.activity.compose)

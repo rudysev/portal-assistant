@@ -46,11 +46,10 @@ on your `PATH`. `pre-push` runs `./gradlew check`. `--no-verify` is the delibera
 ## CI
 
 `.github/workflows/ci.yml` runs every check on a pull request to `main`: the `build` job runs `./gradlew check
-assembleDebug`, plus the `shellcheck` and `build-health` jobs below. A push to `main` (a merge), `workflow_dispatch`,
-and a green `portal-commons` run (which dispatches `portal-commons-green`) run only the `build` job, as
-`./gradlew assembleDebug test`. Branch protection on `main` requires a pull request with `shellcheck`,
-`build-health` and `build` passing, so keep those job names. It checks out `portal-assistant` and
-`portal-commons@main` side by side so that `includeBuild("../portal-commons")` resolves.
+assembleDebug`, plus the `shellcheck` and `build-health` jobs below. A push to `main` (a merge) and `workflow_dispatch`
+run only the `build` job, as `./gradlew assembleDebug test`. Branch protection on `main` requires a pull request
+with `shellcheck`, `build-health` and `build` passing, so keep those job names. The build is this repo alone: the
+capture and wake code is the in-repo `:commons` and `:commons-android` modules, so no sibling checkout is needed.
 
 A `shellcheck` job lints every tracked shell script (the `provisioning/` installer that ships to end users,
 `setup.sh`, `scripts/`, the hooks) with the runner's preinstalled shellcheck. shellcheck isn't part of
@@ -61,7 +60,7 @@ portal-wake and portal-assistant; change all of them together.
 
 A separate `build-health` job runs `./gradlew buildHealth` (the `com.autonomousapps.dependency-analysis` plugin)
 and fails on any dependency advice: unused, used-but-undeclared or wrongly-configured dependencies. It is not part
-of `check` or the hooks, because the advice changes rarely and the analysis is slow. It analyses only this build's
-`:app`; the included `../portal-commons` build has its own job. Run `./gradlew buildHealth` yourself after changing
+of `check` or the hooks, because the advice changes rarely and the analysis is slow. It analyses `:app`, `:commons` and
+`:commons-android`. Run `./gradlew buildHealth` yourself after changing
 dependencies; the report is at `build/reports/dependency-analysis/build-health-report.txt`.
 

@@ -14,6 +14,7 @@ okhttp = "4.12.0"
 okio = "3.6.0"
 json = "20240303"
 junit = "4.13.2"
+vosk = "0.3.75"
 
 # 3.19's kotlin-bom 2.4.0 sets the build's kotlin-daemon-client to at least 2.4.0, so KGP (`kotlin`) must stay
 # >= 2.4.0 or the Kotlin daemon fails (NoSuchMethodError).
@@ -24,9 +25,6 @@ detekt = "2.0.0-alpha.6"
 composeRules = "0.6.8"
 
 [libraries]
-# portal-commons modules: no version, because includeBuild("../portal-commons") substitutes them from source.
-portal-commons = { group = "com.portal", name = "commons" }
-portal-commons-android = { group = "com.portal", name = "commons-android" }
 androidx-core = { group = "androidx.core", name = "core", version.ref = "core" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "core" }
 androidx-activity = { group = "androidx.activity", name = "activity", version.ref = "activity" }
@@ -56,10 +54,14 @@ okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhtt
 okio = { group = "com.squareup.okio", name = "okio", version.ref = "okio" }
 json = { group = "org.json", name = "json", version.ref = "json" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+vosk-android = { group = "com.alphacephei", name = "vosk-android", version.ref = "vosk" }
 compose-rules-detekt = { group = "io.nlopez.compose.rules", name = "detekt", version.ref = "composeRules" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
+android-lint = { id = "com.android.lint", version.ref = "agp" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlinter = { id = "org.jmailen.kotlinter", version.ref = "kotlinter" }

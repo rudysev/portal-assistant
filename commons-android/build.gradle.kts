@@ -2,23 +2,20 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
   // AGP 9 has built-in Kotlin support (the apps likewise apply no standalone kotlin-android plugin).
-  id("com.android.library")
-  id("com.autonomousapps.dependency-analysis") // `buildHealth` advice; version pinned in the root build
-  id("org.jmailen.kotlinter")
-  id("dev.detekt")
+  alias(libs.plugins.android.library)
+  alias(libs.plugins.dependency.analysis) // `buildHealth` advice; see the root build
+  alias(libs.plugins.kotlinter)
+  alias(libs.plugins.detekt)
 }
 
-// Shared Android-coupled helpers for the Portal apps (the bits that can't live in the pure-JVM :commons).
-// Consumed by both apps via Gradle composite build: `implementation("com.portal:commons-android")`.
-group = "com.portal"
-version = "0.1.0"
+// Android-coupled capture and wake helpers (the bits that can't live in the pure-JVM :commons), used by :app.
 
 android {
   namespace = "com.portal.commons.audio"
   compileSdk = 36
 
   defaultConfig {
-    minSdk = 28 // Android 9 — Portal+ ("aloha"), matches both apps
+    minSdk = 28 // Android 9 — Portal+ ("aloha"), matches :app
   }
 
   compileOptions {
@@ -58,11 +55,11 @@ dependencies {
   // PcmDevice seam + PcmCaptureFormat. `api`: they appear in this module's public signatures.
   api(project(":commons"))
   // On-device wake-word recognition (WakeDetector/WakeMicEngine) — free, keyless, offline, no GMS.
-  implementation("com.alphacephei:vosk-android:0.3.75")
-  testImplementation("junit:junit:4.13.2")
+  implementation(libs.vosk.android)
+  testImplementation(libs.junit)
   // Real org.json for the WakeDetector tests: main code calls it, the tests never reference it, so it is
   // only needed on the test runtime classpath (in place of android.jar's throwing stubs).
-  testRuntimeOnly("org.json:json:20240303")
+  testRuntimeOnly(libs.json)
 }
 
 // detekt on the defaults plus the shared opt-ins in config/detekt/detekt.yml (identical in all three repos).
@@ -79,7 +76,7 @@ tasks.check { dependsOn("detektMain", "detektTest") }
 
 // The plugin's variant detekt classpath is a convention mapped from the compile task (kotlinc.map { it.libraries }),
 // and that Provider drops the build dependencies of the libraries' artifact transforms, which Gradle deprecates
-// ("undeclared_artifact_transform_input"). Restate it as the FileCollection itself (as portal-assistant does).
+// ("undeclared_artifact_transform_input"). Restate it as the FileCollection itself (as :app does).
 listOf("Debug", "Release", "DebugUnitTest").forEach { variant ->
   tasks.matching { it.name == "detekt$variant" }.configureEach {
     val kotlinc = tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compile${variant}Kotlin")
