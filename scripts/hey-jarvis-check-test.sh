@@ -23,21 +23,28 @@ rec_start() { # session package
 }
 reset() { : > "$FIX/debug.txt"; : > "$FIX/logcat.txt"; : > "$FIX/audio.txt"; }
 
-expect() { # name expected-status [text the output must contain]
+expect() { # name expected-status [text the output must contain] [text it must not contain]
   local status=0
   judge "$SPOKEN_AT" "$FIX/debug.txt" "$FIX/logcat.txt" "$FIX/audio.txt" > "$FIX/out.txt" || status=$?
-  if [ "$status" -eq "$2" ] && grep -qF -- "${3:-}" "$FIX/out.txt"; then echo "ok   $1"
+  if [ "$status" -eq "$2" ] && grep -qF -- "${3:-}" "$FIX/out.txt" &&
+    { [ -z "${4:-}" ] || ! grep -qF -- "$4" "$FIX/out.txt"; }; then echo "ok   $1"
   else echo "FAIL $1 (exit $status, wanted $2)"; sed 's/^/     | /' "$FIX/out.txt"; FAILURES=$((FAILURES + 1)); fi
 }
 
 reset
-debug_line 1796451201000 "WAKE received (id=jarvis) → starting AssistantService"
 debug_line 1796451201005 "AssistantService START (trigger=wake:jarvis) → conversation"
 rec_start 1500 com.portal.assistant
 mic_open 1796451201.300 1500 0
 expect "passes when Jarvis starts on the wake and its mic opens unsilenced" 0
-expect "prints the wake line as evidence" 0 "1796451201000 WAKE received (id=jarvis)"
+expect "prints the wake line as evidence" 0 "1796451201005 AssistantService START (trigger=wake:jarvis)"
 expect "prints the mic open as evidence" 0 "session:1500, silenced:0"
+
+reset
+debug_line 1796451201000 "WAKE received (id=jarvis) → starting AssistantService" # an old portal-wake hand-off
+debug_line 1796451201005 "AssistantService START (trigger=wake:jarvis) → conversation"
+rec_start 1500 com.portal.assistant
+mic_open 1796451201.300 1500 0
+expect "prints only Jarvis's own wake START from the debug log" 0 "START (trigger=wake:jarvis)" "WAKE received"
 
 reset
 debug_line 1796451100000 "AssistantService START (trigger=wake:jarvis) → conversation"

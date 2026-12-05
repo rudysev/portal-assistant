@@ -3,7 +3,7 @@
 # Device acceptance for hands-free: does "hey jarvis", spoken from this Mac, start Jarvis with an unsilenced mic?
 # Sets the Mac's output volume to 60% (about a person next to a Portal+ gen1), speaks "hey jarvis" with `say`, then
 # over adb requires, in entries newer than the utterance only:
-#   - `START (trigger=wake:jarvis)` in Jarvis's debug log (any `WAKE received` hand-off line is shown too), and
+#   - `START (trigger=wake:jarvis)` in Jarvis's debug log (Jarvis's own wake detector started the conversation), and
 #   - at least one Jarvis mic open in the audio policy log (logcat `startInput(… silenced:N …)`, matched to
 #     Jarvis by session through `dumpsys audio`'s recording events), every one `silenced:0`.
 # Prints PASS/FAIL with the evidence lines; exits 0 on PASS, 1 on FAIL, 2 when it can't run.
@@ -34,9 +34,9 @@ mic_opens_since() { # since-ms logcat dumpsys-audio
 
 judge() { # since-ms debug-log logcat dumpsys-audio
   local starts opens ok=0
-  starts="$(debug_since "$1" "$2" | grep -e 'WAKE received' -e 'START (trigger=wake:jarvis)' || true)"
+  starts="$(debug_since "$1" "$2" | grep -F 'START (trigger=wake:jarvis)' || true)"
   opens="$(mic_opens_since "$1" "$3" "$4")"
-  grep -q 'START (trigger=wake:jarvis)' <<< "$starts" || ok=1
+  [ -n "$starts" ] || ok=1
   [ -n "$opens" ] || ok=1
   ! grep -q 'silenced:[1-9]' <<< "$opens" || ok=1
   if [ "$ok" -eq 0 ]; then echo PASS; else echo FAIL; fi
