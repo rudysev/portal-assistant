@@ -132,10 +132,17 @@ The trigger of saying "hey jarvis". Always starts a fresh conversation.
 _Avoid_: Hotword, wake (on its own)
 
 **Foreground wake**:
-Jarvis listening for the wake word itself, only on a Portal gen2 and only while the app is on screen — there, a
-background mic is silenced, so portal-wake can't hand off. It needs a one-time download of the wake model first,
-and stays off for the rest of the session if that model can't be set up.
+Jarvis listening for the wake word itself, on any Portal, while Jarvis counts as foreground — its main screen is in
+front or the **PiP anchor** is pinned. The Portal silences the mic of an app with nothing visible, so it pauses
+whenever neither is true. It needs a one-time download of the wake model first, and stays off for the rest of the
+session if that model can't be set up.
 _Avoid_: Wake detector, hotword, hands-free mode
+
+**PiP anchor**:
+Jarvis's small picture-in-picture window in the bottom-right corner, showing the resting **Orb**. It exists only to
+keep Jarvis counted as foreground with another app in front, so the wake word and the conversation it starts hear
+real audio. Pinned when Jarvis comes up to standby; expanding it opens the main screen, closing it dismisses it.
+_Avoid_: Overlay, floating window, bubble, PiP (on its own)
 
 **Mic tap**:
 The trigger of tapping the mic in the app. Resumes the on-screen conversation if there is one.

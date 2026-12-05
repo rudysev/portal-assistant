@@ -58,8 +58,9 @@ Pure reducer + thin I/O shell. Logic lives in pure, JVM-unit-tested classes; And
   tools run; cancels while audio flows. Audio is queued ahead of realtime, so keep the stall off transcript/
   generating events and off time-since-last-received-chunk — both cut long answers mid-sentence.
 - **Wake is our own, on every Portal**: "hey jarvis" (fixed) comes only from our Vosk detector
-  (`wake/ForegroundWake`), **foreground-only** (current firmware on gen1 and gen2 silences a background mic). No
-  portal-wake hand-off, no wake-word discovery. Vosk model downloads at runtime, not bundled.
+  (`wake/ForegroundWake`), **foreground-only** (current firmware on gen1 and gen2 silences a background mic): main
+  screen resumed or the **PiP anchor** (`PipAnchorActivity`, pinned at standby) visible. No portal-wake hand-off,
+  no wake-word discovery. Vosk model downloads at runtime, not bundled.
 - **One mic slot**: Foreground wake pauses its detector before a conversation opens the mic and re-arms at its end.
   A conversation holds the mic only while live; keep `AudioRecord` open across turns (muted while SPEAKING).
 - **Background trigger = orange bar only** (`RecordingOverlay`); the Activity opens only when the user opens it.

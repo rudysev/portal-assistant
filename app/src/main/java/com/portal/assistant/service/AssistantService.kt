@@ -13,6 +13,7 @@ import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.portal.assistant.PipAnchorActivity
 import com.portal.assistant.conversation.AssistantEngine
 import com.portal.assistant.conversation.Conversation
 import com.portal.assistant.conversation.ConversationHub
@@ -49,8 +50,9 @@ class AssistantService : Service() {
     // the conversation and shows the notification; the host owns the rules (see ConversationHostTest).
     private lateinit var conversationHost: ConversationHost
 
-    // Foreground wake: "hey jarvis" while the app is on screen, on every Portal. This service only forwards
-    // what happened; the module owns the detector, the model download and the retry rules.
+    // Foreground wake: "hey jarvis" while Jarvis counts as foreground (main screen or PiP anchor), on every Portal.
+    // This service only forwards what happened; the module owns the detector, the model download, the retry rules
+    // and when to ask for the anchor.
     private lateinit var foregroundWake: ForegroundWake
 
     @Volatile private var prewarmed = false
@@ -85,7 +87,7 @@ class AssistantService : Service() {
             later = { delayMs, task -> mainHandler.postDelayed(task, delayMs) },
             onWake = { wakeId -> conversationHost.start(Trigger.WakeWord(wakeId)) },
             onSetup = WakeSetupStatus::set,
-            pinAnchor = {},
+            pinAnchor = { PipAnchorActivity.pin(applicationContext) },
         )
         conversationHost = ConversationHost(
             buildConversation = ::buildConversation,
@@ -115,9 +117,14 @@ class AssistantService : Service() {
 
             ACTION_BACKGROUND -> foregroundWake.backgrounded()
 
-            else -> { // boot / sticky restart
+            ACTION_ANCHOR_SHOWN -> foregroundWake.anchorVisibilityChanged(visible = true)
+
+            ACTION_ANCHOR_HIDDEN -> foregroundWake.anchorVisibilityChanged(visible = false)
+
+            else -> { // boot / install / app start / sticky restart
                 DebugLog.log("AssistantService standby (resident, warm)")
                 prewarm()
+                foregroundWake.standby() // pins the PiP anchor unless it's already visible
             }
         }
         return START_STICKY // stay resident across kills so the next wake hits a warm process
@@ -203,6 +210,8 @@ class AssistantService : Service() {
         const val ACTION_STANDBY = "com.portal.assistant.action.STANDBY"
         const val ACTION_FOREGROUND = "com.portal.assistant.action.FOREGROUND"
         const val ACTION_BACKGROUND = "com.portal.assistant.action.BACKGROUND"
+        const val ACTION_ANCHOR_SHOWN = "com.portal.assistant.action.ANCHOR_SHOWN"
+        const val ACTION_ANCHOR_HIDDEN = "com.portal.assistant.action.ANCHOR_HIDDEN"
 
         private const val CHANNEL_ID = "assistant_listening"
         private const val NOTIFICATION_ID = 1001
@@ -231,6 +240,15 @@ class AssistantService : Service() {
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, AssistantService::class.java).setAction(ACTION_BACKGROUND),
+            )
+        }
+
+        /** The PiP anchor became visible or stopped being visible — call from its `onStart` / `onStop`. */
+        fun onAnchorVisibility(context: Context, visible: Boolean) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, AssistantService::class.java)
+                    .setAction(if (visible) ACTION_ANCHOR_SHOWN else ACTION_ANCHOR_HIDDEN),
             )
         }
 

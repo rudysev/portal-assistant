@@ -280,7 +280,8 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as portal-wake'
 
 ## Layout
 
-`wake/` — `ForegroundWake` (Foreground wake, every Portal; the only wake trigger) + its ports
+`PipAnchorActivity` (the PiP anchor: keeps Jarvis counted as foreground; reports its visibility to the service) ·
+`wake/` — `ForegroundWake` (Foreground wake, every Portal; the only wake trigger; asks for the PiP anchor) + its ports
 `WakeModelStore`/`Detector` and their adapters `WakeModelInstaller`/`VoskDetector`, `WakeSetupStatus` (the model
 setup the idle home shows) · `service/AssistantBootReceiver` (boot/STANDBY → bring the
 resident service up) · `service/AssistantService` (**resident** foreground service: mic-less standby ↔

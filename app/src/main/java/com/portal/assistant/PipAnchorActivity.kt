@@ -1,0 +1,109 @@
+package com.portal.assistant
+
+import android.app.PictureInPictureParams
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.os.Bundle
+import android.util.Rational
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import com.portal.assistant.service.AssistantService
+import com.portal.assistant.ui.Orb
+import com.portal.assistant.ui.theme.AssistantTheme
+import com.portal.commons.DebugLog
+
+/**
+ * The **PiP anchor**: a small picture-in-picture window that keeps Jarvis counted as foreground by the Portal's audio
+ * policy (an app with no visible activity gets a silenced mic), so "hey jarvis" and the conversation it starts hear
+ * real audio with another app in front. Its own task, excluded from recents (see the manifest); it enters PiP as soon
+ * as it resumes and shows the Orb at rest on a dark background, with no controls of its own.
+ *
+ * Size and corner are the system's: a 16:9 aspect ratio gets the default PiP size, the smallest a Portal+ gives
+ * (about 440×250 px on its 1920×1080, 160 dpi screen), at the default bottom-right gravity. Neither can be set by an
+ * app on API 28/29.
+ *
+ * It decides nothing: it reports its visibility (started ↔ stopped) to [AssistantService], which forwards it to
+ * Foreground wake, and Foreground wake decides when to ask for it ([pin]). Expanding it from the PiP menu opens the
+ * main screen; closing it from the PiP menu finishes it, which Foreground wake sees as the anchor stopping being
+ * visible.
+ */
+class PipAnchorActivity : ComponentActivity() {
+
+    private var enteredPip = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            AssistantTheme {
+                Box(
+                    modifier = Modifier.fillMaxSize().background(Color.Black).padding(8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Orb(Modifier.fillMaxSize()) // at rest
+                }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AssistantService.onAnchorVisibility(this, visible = true)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!enteredPip) enterPip()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        AssistantService.onAnchorVisibility(this, visible = false)
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        if (isInPictureInPictureMode) return
+        // Leaving PiP: still started means the user expanded it (open the main screen in its own task); already
+        // stopped means it was closed from the PiP menu. Either way the anchor goes, and Foreground wake hears it.
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            DebugLog.log("PiP anchor expanded → main screen")
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } else {
+            DebugLog.log("PiP anchor dismissed")
+        }
+        finish()
+    }
+
+    private fun enterPip() {
+        val params = PictureInPictureParams.Builder().setAspectRatio(Rational(ASPECT_WIDTH, ASPECT_HEIGHT)).build()
+        // Throws if PiP is unavailable (e.g. its appop denied): then there's no anchor, and the activity must not
+        // sit full screen over the user's app.
+        enteredPip = runCatching { enterPictureInPictureMode(params) }
+            .onFailure { DebugLog.log("PiP anchor couldn't enter picture-in-picture: ${it.message}") }
+            .getOrDefault(false)
+        if (enteredPip) DebugLog.log("PiP anchor pinned") else finish()
+    }
+
+    companion object {
+        // 16:9 — the Portal's own screen shape, which gets the system's default (smallest) PiP size.
+        private const val ASPECT_WIDTH = 16
+        private const val ASPECT_HEIGHT = 9
+
+        /** Pin the anchor: start it in its own task; it enters PiP itself. Call only while it isn't visible. */
+        fun pin(context: Context) {
+            context.startActivity(
+                Intent(context, PipAnchorActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+}

@@ -39,6 +39,21 @@
             </intent-filter>
         </activity>
 
+        <!-- PiP anchor: keeps Jarvis counted as foreground (so its mic isn't silenced) with another app in front.
+             Its own task (singleInstance + own affinity), never in recents; enters picture-in-picture on start.
+             Pinned by the service from the background: fine on API 28, and allowed on API 29 by the
+             SYSTEM_ALERT_WINDOW grant. -->
+        <activity
+            android:name=".PipAnchorActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity="com.portal.assistant.pipanchor"
+            android:excludeFromRecents="true"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:theme="@style/Theme.Assistant" />
+
         <!-- Resident service: stays warm for a fast wake, holds the mic only during a conversation turn. -->
         <service
             android:name=".service.AssistantService"
