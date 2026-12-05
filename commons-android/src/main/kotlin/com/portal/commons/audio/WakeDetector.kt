@@ -4,8 +4,8 @@ import com.portal.commons.PcmCaptureFormat
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * The **wake detector** (see `GLOSSARY.md`), Vosk (free, keyless, offline): model handoff, the wake-word handoff, the
- * handoff cooldown, and the pre-ready buffer + replay. Decoding — the Decoder, grammar, warm-up, result parsing, the
+ * The **wake detector** (see `GLOSSARY.md`), Vosk (free, keyless, offline): model handoff, the handoff cooldown, and
+ * the pre-ready buffer + replay. Decoding — the Decoder, grammar, warm-up, result parsing, the
  * [WakeMatcher] call and the idle reset that bounds Vosk's decode lattice — lives in the [WakeDecoder]. Native libvosk
  * sits behind the [VoskModelLoader] / [VoskModel] / [VoskDecoder] seam; the mic lives in [WakeMicEngine], which holds
  * exactly one of these.
@@ -14,30 +14,23 @@ import java.util.concurrent.atomic.AtomicReference
  * once, even when a wedged capture session is rebuilt while the old capture thread is still inside a call (two threads
  * in one Decoder abort the process), so capture-thread state needs no locks. [close] runs at most once and never during
  * another call: from the thread closing the engine, or by the capture thread as it leaves a call the engine's bounded
- * close outlasted. [updateWakeWords] is safe from any thread.
+ * close outlasted.
  *
  * **The capture thread owns the wake decoder.** The loader only hands the model over ([delivered]); the next
- * frame adopts it, creating the wake decoder from the *current* wake words, then calls [onReady] (or
+ * frame adopts it, creating the wake decoder, then calls [onReady] (or
  * [onUnavailable] if its first Decoder can't be built). A model-*load* failure calls [onUnavailable] straight from
  * the loader. One thread touches decoders, so no locks. Readiness is frame-driven, so it never comes while capture
  * is paused.
  *
- * **The wake-word handoff mirrors it.** [updateWakeWords] only hands the new wake words over ([pendingWakeWords]); the
- * next [accept] takes them before it decodes anything, so they apply before the frame they landed ahead of, however
- * many frames the engine skipped in between. Before the wake decoder exists they become the current wake words, which
- * adoption builds its first Decoder from; after, the wake decoder swaps its Decoder, keeping the old one and the old
- * wake words if the new one can't be built. Only the latest update counts.
- *
- * **Per-frame policy** ([accept]): take a pending wake-word update; inside the handoff cooldown, stop there; until a
+ * **Per-frame policy** ([accept]): inside the handoff cooldown, stop there; until a
  * wake decoder exists, ring-buffer frames (so speech during init isn't lost); on adoption, replay them; then feed the
  * wake decoder. **On (re)start** ([start]) the wake decoder is reset — which re-warms it — so the first frame after a
  * resume isn't garbled.
  *
  * **Owns the handoff cooldown** (see `GLOSSARY.md`): returning a wake opens one window of [handoffCooldownMs] on
- * [clock]. Every frame inside it is ignored: not buffered, not queued behind a backlog, not decoded, so no wake of any
- * wake id arises. This covers the ~1 frame between a match and capture actually pausing for the handoff. A frame at
- * exactly the window's end is decoded again, and [start] closes the window. A pending wake-word update is still
- * applied inside it.
+ * [clock]. Every frame inside it is ignored: not buffered, not queued behind a backlog, not decoded, so no second wake
+ * arises. This covers the frames between a match and the consumer pausing capture to hand the mic to the
+ * conversation. A frame at exactly the window's end is decoded again, and [start] closes the window.
  *
  * **One clock.** [clock] is the engine's monotonic clock (a wall-clock jump could hold the window open and leave the
  * engine deaf, or force a mid-decode idle reset); it drives both the cooldown and the wake decoder's idle reset.
@@ -50,12 +43,8 @@ import java.util.concurrent.atomic.AtomicReference
  * **Audio buffered before a wake is never decoded after it.** A backlog frame that wakes ends the call and drops the
  * rest of the backlog, the live frames queued behind it included.
  */
-// The seven inputs the engine wires in (the loader, the wake words, three callbacks, the cooldown length and the
-// clock); only the loader is a seam (ADR 0003), and bundling the callbacks would recreate the Events type it removed.
-@Suppress("LongParameterList")
 internal class WakeDetector(
     loader: VoskModelLoader,
-    initialWakeWords: List<WakeWord>,
     private val onReady: () -> Unit,
     private val onUnavailable: () -> Unit,
     private val diagnostic: (String) -> Unit,
@@ -68,17 +57,10 @@ internal class WakeDetector(
     // close()). Atomic so a delivery racing close() frees the model exactly once.
     private val delivered = AtomicReference<VoskModel?>(null)
 
-    // The any-thread → capture-thread wake-word handoff, taken by the next frame. Taken in one step, so an update that
-    // lands while a frame takes the previous one is never lost.
-    private val pendingWakeWords = AtomicReference<List<WakeWord>?>(null)
-
     @Volatile private var closed = false
 
     // Capture-thread state. close() also touches it, but only after capture stops, under the engine's lock.
     private var wakeDecoder: WakeDecoder? = null // non-null ⇔ ready
-
-    // The wake set until the wake decoder exists (which then owns it); adoption builds its first Decoder from it.
-    private var wakeWords: List<WakeWord> = initialWakeWords
 
     // The handoff cooldown is open while clock() is before this instant.
     private var handoffCooldownUntilMs = Long.MIN_VALUE
@@ -126,18 +108,8 @@ internal class WakeDetector(
      * assumes it hears every one.
      */
     fun accept(buf: ByteArray, n: Int): WakeEvent? {
-        applyPendingWakeWords()
         if (clock() < handoffCooldownUntilMs) return null // inside the handoff cooldown: ignored
         return decode(buf, n)?.also { handoffCooldownUntilMs = clock() + handoffCooldownMs }
-    }
-
-    /**
-     * Swap to a new wake set **without reloading the model** ([WakeDecoder.updateWakeWords]), from any thread. It is
-     * applied on the capture thread at the next [accept], before that frame is decoded, so a Decoder is never closed
-     * mid-[accept]. Before the wake decoder exists it becomes the set adoption builds from.
-     */
-    fun updateWakeWords(words: List<WakeWord>) {
-        pendingWakeWords.set(words)
     }
 
     /** Full teardown: frees the wake decoder, and the model if it was delivered but never adopted. */
@@ -164,21 +136,13 @@ internal class WakeDetector(
         }
     }
 
-    /** Take the latest wake-word update, if any, and apply it (capture thread, at a frame boundary). */
-    private fun applyPendingWakeWords() {
-        val words = pendingWakeWords.getAndSet(null) ?: return
-        diagnostic("wake set changed → rebuilding grammar (${words.size} word(s))")
-        val wd = wakeDecoder
-        if (wd == null) wakeWords = words else wd.updateWakeWords(words)
-    }
-
     /**
      * Take a model the loader delivered: create the wake decoder, signal readiness and move the pre-ready buffer into
      * the backlog. Null when there is no model yet, or its first Decoder build failed (unavailable).
      */
     private fun adoptDeliveredModel(): WakeDecoder? {
         val m = delivered.getAndSet(null) ?: return null
-        val wd = WakeDecoder.create(m, wakeWords, diagnostic, clock = clock)
+        val wd = WakeDecoder.create(m, diagnostic, clock = clock)
         if (wd == null) {
             onUnavailable()
         } else {

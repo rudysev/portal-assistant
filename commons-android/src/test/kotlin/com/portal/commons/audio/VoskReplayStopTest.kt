@@ -3,6 +3,7 @@ package com.portal.commons.audio
 import com.portal.commons.PcmDevice
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Semaphore
 
@@ -54,8 +55,7 @@ class VoskReplayStopTest {
     private val device = PermitDevice()
     private val engine = WakeMicEngine(
         WakeMicConfig(
-            wakeWords = listOf(JARVIS),
-            model = WakeModel.Bundled,
+            modelDir = File("wake-model"),
             onWake = {},
             log = { logs.add(it) },
         ),

@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * detector over the Vosk fakes ([FakeVoskLoader] / [FakeVoskModel] / [ScriptedDecoder]): a wake is a confident
  * "hey jarvis" final queued on the model and decoded at an endpoint frame, and readiness, unavailability, the
  * pre-ready replay and the handoff cooldown are the detector's own (covered by [WakeDetectorTest]); the engine's
- * [WakeModel] and clock reach the detector through `newLoader` and `clock`.
+ * model dir and clock reach the detector through `newLoader` and `clock`.
  */
 class WakeMicEngineTest {
 
@@ -101,7 +101,7 @@ class WakeMicEngineTest {
     @Volatile private var beforeLog: (String) -> Unit = {}
     private val ready = AtomicInteger()
     private val unavailable = AtomicInteger()
-    private val loadedModels = CopyOnWriteArrayList<WakeModel>()
+    private val loadedModels = CopyOnWriteArrayList<File>()
     private val losses = CopyOnWriteArrayList<CaptureLoss>()
     private val posted = CopyOnWriteArrayList<Runnable>()
     private val opensAtAcquire = CopyOnWriteArrayList<Int>()
@@ -109,15 +109,14 @@ class WakeMicEngineTest {
     @Volatile private var beforeMicAcquire: () -> Unit = { opensAtAcquire.add(-1) }
     private lateinit var engine: WakeMicEngine
 
-    /** An engine whose wake detector loads [model] through [loader]. */
+    /** An engine whose wake detector loads [modelDir] through [loader]. */
     private fun newEngine(
         loader: VoskModelLoader = this.loader,
-        model: WakeModel = WakeModel.Bundled,
+        modelDir: File = File("wake-model"),
         newDevice: () -> PcmDevice = { device },
     ) = WakeMicEngine(
         WakeMicConfig(
-            wakeWords = listOf(JARVIS),
-            model = model,
+            modelDir = modelDir,
             wakeHandoffCooldownMs = 1_500L,
             onWake = {
                 wakes.add(it)
@@ -194,23 +193,23 @@ class WakeMicEngineTest {
         nowMs = 1_499L
         pushWake(3)
 
-        assertEquals(listOf("jarvis"), wakes.map { it.wakeId })
+        assertEquals(1, wakes.size)
         assertEquals(listOf(TAG_PRIME, 2), heard())
     }
 
-    @Test fun theWakeDetectorLoadsTheConfiguredWakeModel() {
-        newEngine(model = WakeModel.Unpacked(File("downloaded-model")))
+    @Test fun theWakeDetectorLoadsTheConfiguredModelDir() {
+        newEngine(modelDir = File("downloaded-model"))
 
-        assertEquals(listOf(WakeModel.Unpacked(File("downloaded-model"))), loadedModels)
+        assertEquals(listOf(File("downloaded-model")), loadedModels)
     }
 
     @Test fun onWakeIsDeliveredOnTheCaptureThreadAndLogged() {
         readyEngine()
         pushWake(2)
 
-        assertEquals(listOf(WakeEvent("jarvis", "hey(97) jarvis(81)")), wakes)
+        assertEquals(listOf(WakeEvent("hey(97) jarvis(99)")), wakes)
         assertEquals(listOf("wake-capture"), wakeThreads)
-        assertTrue(logs.contains("wake detected → jarvis [hey(97) jarvis(81)]"))
+        assertTrue(logs.contains("wake detected [hey(97) jarvis(99)]"))
     }
 
     @Test fun onReadyIsDeliveredThroughTheMainThreadPosterAtTheFirstFrameAfterTheModelLoads() {

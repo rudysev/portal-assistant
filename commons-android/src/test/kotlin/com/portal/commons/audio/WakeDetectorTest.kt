@@ -7,7 +7,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.concurrent.thread
 
 /**
  * The [WakeDetector], tested through its own methods only. Native libvosk is replaced at the seam
@@ -25,11 +24,11 @@ class WakeDetectorTest {
     private val callbacks = RecordingCallbacks()
     private var nowMs = 0L
 
-    private fun detector(words: List<WakeWord> = listOf(JARVIS), loader: VoskModelLoader = this.loader) =
-        callbacks.detector(loader, words, clock = { nowMs }, handoffCooldownMs = COOLDOWN_MS)
+    private fun detector(loader: VoskModelLoader = this.loader) =
+        callbacks.detector(loader, clock = { nowMs }, handoffCooldownMs = COOLDOWN_MS)
 
     /** A detector whose model has loaded and which has been started, with the callback log cleared. */
-    private fun readyDetector(words: List<WakeWord> = listOf(JARVIS)): WakeDetector = detector(words).also {
+    private fun readyDetector(): WakeDetector = detector().also {
         loader.complete(model)
         it.start()
         it.accept(frame(TAG_PRIME), FRAME)
@@ -45,7 +44,7 @@ class WakeDetectorTest {
     // ---- one wake end to end ------------------------------------------------------------------------
 
     @Test fun confidentWakeIsReturnedWithItsDecode() {
-        assertEquals(wake("jarvis", "hey(97) jarvis(81)"), readyDetector().decode(HEY_JARVIS_CONFIDENT))
+        assertEquals(wake("hey(97) jarvis(99)"), readyDetector().decode(HEY_JARVIS_CONFIDENT))
         assertEquals(emptyList<String>(), callbacks.lines)
     }
 
@@ -80,30 +79,6 @@ class WakeDetectorTest {
         assertEquals(1, model.closeCount)
     }
 
-    @Test fun wakeWordsSwappedBeforeTheModelLoadsAreTheFirstGrammar() {
-        val d = detector()
-        d.updateWakeWords(listOf(ALEXA))
-        loader.complete(model)
-        d.accept(frame(2), FRAME)
-        assertEquals(ALEXA_GRAMMAR, model.decoders.single().grammar)
-    }
-
-    // ---- wake-word hot swap -------------------------------------------------------------------------
-
-    @Test fun aWakeWordUpdateFromAnotherThreadIsAppliedAtTheNextFrame() {
-        val d = readyDetector()
-        val old = model.live
-        thread(name = "controller") { d.updateWakeWords(listOf(ALEXA)) }.join()
-        assertEquals("no Decoder built off the capture thread", listOf(old), model.decoders)
-
-        d.accept(frame(2), FRAME)
-
-        assertTrue(old.closed)
-        assertEquals(ALEXA_GRAMMAR, model.live.grammar)
-        assertEquals(listOf(2), model.live.fedTags())
-        assertEquals(listOf("wake set changed → rebuilding grammar (1 word(s))"), callbacks.lines)
-    }
-
     // ---- handoff cooldown -----------------------------------------------------------------------------
 
     @Test fun noFrameReachesTheWakeDecoderUntilTheHandoffCooldownElapses() {
@@ -129,7 +104,7 @@ class WakeDetectorTest {
         nowMs = 2 * COOLDOWN_MS
         d.accept(frame(5), FRAME)
 
-        assertEquals(wake("jarvis", "hey(97) jarvis(81)"), second)
+        assertEquals(wake("hey(97) jarvis(99)"), second)
         assertEquals(listOf(TAG_PRIME, 2, 3, 5), model.live.fedTags())
     }
 
@@ -139,21 +114,8 @@ class WakeDetectorTest {
         nowMs = 500L
         d.start()
 
-        assertEquals(wake("jarvis", "hey(97) jarvis(81)"), d.decode(HEY_JARVIS_CONFIDENT, tag = 3))
+        assertEquals(wake("hey(97) jarvis(99)"), d.decode(HEY_JARVIS_CONFIDENT, tag = 3))
         assertEquals(listOf(TAG_PRIME, 2, 3), model.live.fedTags())
-    }
-
-    @Test fun aWakeWordUpdateIsAppliedDuringTheCooldown() {
-        val d = readyDetector()
-        d.decode(HEY_JARVIS_CONFIDENT, tag = 2)
-        val old = model.live
-        d.updateWakeWords(listOf(ALEXA))
-        nowMs = 500L
-        d.accept(frame(3), FRAME)
-
-        assertTrue(old.closed)
-        assertEquals(ALEXA_GRAMMAR, model.live.grammar)
-        assertEquals("the new Decoder hears nothing inside the window", emptyList<Int>(), model.live.fedTags())
     }
 
     @Test fun theCooldownClockAlsoDrivesTheIdleReset() {
@@ -267,7 +229,7 @@ class WakeDetectorTest {
         nowMs = COOLDOWN_MS
         val live = d.accept(frame(6), FRAME) // past the replay (and the window it opened), live frames decode again
 
-        assertEquals(wake("jarvis", "hey(97) jarvis(81)"), replayed)
+        assertEquals(wake("hey(97) jarvis(99)"), replayed)
         assertNull(live)
         assertEquals(listOf(2, 6), model.live.fedTags())
         assertEquals(listOf("ready", "flushing 3 pre-ready frame(s)"), callbacks.lines)
@@ -281,7 +243,7 @@ class WakeDetectorTest {
         assertEquals(1, model.closeCount)
     }
 
-    private fun wake(wakeId: String, transcript: String) = WakeEvent(wakeId, transcript)
+    private fun wake(transcript: String) = WakeEvent(transcript)
 
     private fun warmUp() = List(WakeDecoder.WARMUP_SILENCE_FRAMES) { "silence" }
 

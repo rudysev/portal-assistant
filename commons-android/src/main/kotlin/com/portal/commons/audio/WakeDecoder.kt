@@ -5,7 +5,7 @@ import com.portal.commons.audio.WakeMatcher.RecWord
 import org.json.JSONObject
 
 /**
- * The **wake decoder**: one Vosk **Decoder** at a time for the current wake words, and the judgement of each decode
+ * The **wake decoder**: one Vosk **Decoder** for "hey jarvis", and the judgement of each decode
  * it finalizes as a wake, a near-miss or nothing. It owns the adopted [VoskModel] and the live [VoskDecoder] (and
  * closes both), builds and warms the grammar, parses Vosk's final and partial JSON, calls [WakeMatcher], and bounds
  * the native lattice with the idle reset, so every flush point (endpoint, reset, new Decoder, capture (re)start) is
@@ -30,9 +30,7 @@ import org.json.JSONObject
  */
 internal class WakeDecoder private constructor(
     private val model: VoskModel,
-    private var decoder: VoskDecoder,
-    // Committed only once a Decoder for it exists, so the matcher never disagrees with the live native grammar.
-    private var wakeWords: List<WakeWord>,
+    private val decoder: VoskDecoder,
     private val diagnostic: (String) -> Unit,
     // Monotonic milliseconds, for the idle-reset clock.
     private val clock: () -> Long,
@@ -52,8 +50,8 @@ internal class WakeDecoder private constructor(
         latticeBounded()
         val words = parseResult(decoder.finalResult())
         val transcript = render(words)
-        return when (val o = WakeMatcher.evaluate(words, wakeWords)) {
-            is WakeMatcher.Outcome.Match -> WakeEvent(o.id, transcript)
+        return when (val o = WakeMatcher.evaluate(words)) {
+            WakeMatcher.Outcome.Match -> WakeEvent(transcript)
 
             is WakeMatcher.Outcome.NearMiss -> {
                 diagnostic("near-miss [$transcript] rejected: ${o.reason}")
@@ -65,22 +63,6 @@ internal class WakeDecoder private constructor(
                 null
             }
         }
-    }
-
-    /**
-     * Swap the grammar to [words] **without reloading the model**: build a fresh Decoder, swap it in and close the
-     * old one. If the build fails, the old Decoder AND the old wake words keep running, so the matcher never
-     * disagrees with the live native grammar (we don't go deaf).
-     */
-    fun updateWakeWords(words: List<WakeWord>) {
-        val old = decoder
-        val dec = buildDecoder(model, words)
-        if (dec != null) {
-            wakeWords = words
-            decoder = dec
-            runCatching { old.close() }
-        }
-        latticeBounded()
     }
 
     /** Reset and re-warm the Decoder and restart the idle-reset clock (a capture (re)start). */
@@ -153,27 +135,22 @@ internal class WakeDecoder private constructor(
 
         private const val PERCENT = 100 // a 0..1 confidence renders as a whole percent
 
-        /** A wake decoder for [words] on [model]; null, with [model] closed, when the first Decoder can't be built. */
-        fun create(
-            model: VoskModel,
-            words: List<WakeWord>,
-            diagnostic: (String) -> Unit,
-            clock: () -> Long,
-        ): WakeDecoder? {
-            val dec = buildDecoder(model, words)
+        /** A wake decoder on [model]; null, with [model] closed, when its Decoder can't be built. */
+        fun create(model: VoskModel, diagnostic: (String) -> Unit, clock: () -> Long): WakeDecoder? {
+            val dec = buildDecoder(model)
             if (dec == null) {
                 runCatching { model.close() }
                 return null
             }
-            return WakeDecoder(model, dec, words, diagnostic, clock)
+            return WakeDecoder(model, dec, diagnostic, clock)
         }
 
         /**
-         * Build a warmed decoder biased to [words]; fall back to open vocabulary if the model rejects the grammar.
+         * Build a warmed decoder biased to "hey jarvis"; fall back to open vocabulary if the model rejects the grammar.
          * Null if the build fails outright.
          */
-        private fun buildDecoder(m: VoskModel, words: List<WakeWord>): VoskDecoder? = runCatching {
-            val dec = runCatching { m.newDecoder(buildGrammar(words)) }.getOrElse { m.newDecoder(null) }
+        private fun buildDecoder(m: VoskModel): VoskDecoder? = runCatching {
+            val dec = runCatching { m.newDecoder(GRAMMAR) }.getOrElse { m.newDecoder(null) }
             warmUp(dec)
             dec
         }.getOrNull()
@@ -181,7 +158,7 @@ internal class WakeDecoder private constructor(
         /**
          * Prime Kaldi's online decoder with ~1 s of silence, not just one frame. A single frame forces the lazy
          * decoding-graph allocation, but the online-decoding state needs more run-up to settle: otherwise the FIRST
-         * word of the first utterance after a reset (fresh start, handoff reclaim, idle reset) is dropped — observed
+         * word of the first utterance after a reset (fresh start, capture restart, idle reset) is dropped — observed
          * on-device as `[jarvis(..)] rejected: no 'hey'` misses where the leading "hey" never decodes.
          */
         private fun warmUp(dec: VoskDecoder) {
@@ -192,29 +169,18 @@ internal class WakeDecoder private constructor(
         }
 
         /**
-         * Vosk JSON grammar built from the wake phrases + each word's declared lead (e.g. "hey"), plus an "[unk]"
-         * escape token. "[unk]" absorbs non-matching speech so the decoder doesn't force look-alikes onto a wake
-         * phrase; the per-phrase entries bias it toward a real wake — the single biggest accuracy win. Only the
-         * declared lead is added (not its [WakeMatcher.LEAD_ALIASES] mishearings).
+         * Vosk JSON grammar: the wake phrase, its lead ("hey"), the [WakeMatcher.DECOYS] and an "[unk]" escape token.
+         * "[unk]" absorbs non-matching speech so the decoder doesn't force look-alikes onto the wake phrase; the phrase
+         * entry biases it toward a real wake — the single biggest accuracy win. Only the lead itself is added (not its
+         * "hay" mishearing). The decoys give speech that only resembles "jarvis" a closer match.
          *
-         * The bare keyword is an entry only for a word with no lead. For a word with a lead the matcher never
-         * fires on a bare keyword, and offering one let the decoder explain a quiet, unstressed "hey" as silence
-         * and decode `[jarvis]` alone, the commonest missed wake on device. Without it the decoder has to account
-         * for that audio as the lead (or "[unk]").
-         *
-         * A keyword's [WakeMatcher.DECOYS] follow its entries, so speech that only resembles it has a closer match.
+         * The bare keyword is no entry: the matcher never fires on one, and offering it let the decoder explain a
+         * quiet, unstressed "hey" as silence and decode `[jarvis]` alone, the commonest missed wake on device. Without
+         * it the decoder has to account for that audio as the lead (or "[unk]").
          */
-        private fun buildGrammar(words: List<WakeWord>): String {
-            val entries = LinkedHashSet<String>()
-            words.forEach {
-                entries.add(it.phrase.lowercase())
-                val lead = it.lead
-                if (lead == null) entries.add(it.keyword.lowercase()) else entries.add(lead.lowercase())
-                entries.addAll(WakeMatcher.decoysFor(it))
-            }
-            entries.add(WakeMatcher.UNK_TOKEN) // same token WakeMatcher's strict contamination gate rejects
-            return entries.joinToString(prefix = "[", postfix = "]") { "\"$it\"" }
-        }
+        private val GRAMMAR: String =
+            (listOf(WakeMatcher.PHRASE, WakeMatcher.LEAD) + WakeMatcher.DECOYS + WakeMatcher.UNK_TOKEN)
+                .joinToString(prefix = "[", postfix = "]") { "\"$it\"" }
 
         /**
          * Parse a Vosk final-result JSON into recognized words. Prefers per-word confidence (from

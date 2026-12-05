@@ -9,16 +9,11 @@ import java.util.concurrent.TimeUnit
 
 internal const val FRAME = PcmCaptureFormat.FRAME_BYTES
 
-internal val JARVIS = WakeWord.fromPhrase("hey jarvis", id = "jarvis", minConf = WakeMatcher.STRICT_MIN_CONF)!!
-internal val ALEXA = WakeWord.fromPhrase("hey alexa", id = "alexa", minConf = WakeMatcher.STRICT_MIN_CONF)!!
-
-internal const val ALEXA_GRAMMAR = """["hey alexa", "hey", "[unk]"]"""
-
-/** A final result that wakes [JARVIS]: "hey jarvis" with per-word confidence. */
+/** A final result that wakes: "hey jarvis" with per-word confidence. */
 internal val HEY_JARVIS_CONFIDENT = """
     {"result":[
       {"conf":0.97,"word":"hey"},
-      {"conf":0.81,"word":"jarvis"}
+      {"conf":0.99,"word":"jarvis"}
     ],"text":"hey jarvis"}
 """.trimIndent()
 
@@ -176,10 +171,6 @@ internal class RecordingCallbacks {
      * A [WakeDetector] that reports here, on [clock] (frozen by default) with a [handoffCooldownMs] handoff cooldown
      * (none by default).
      */
-    fun detector(
-        loader: VoskModelLoader,
-        words: List<WakeWord>,
-        clock: () -> Long = { 0L },
-        handoffCooldownMs: Long = 0L,
-    ): WakeDetector = WakeDetector(loader, words, onReady, onUnavailable, diagnostic, handoffCooldownMs, clock)
+    fun detector(loader: VoskModelLoader, clock: () -> Long = { 0L }, handoffCooldownMs: Long = 0L): WakeDetector =
+        WakeDetector(loader, onReady, onUnavailable, diagnostic, handoffCooldownMs, clock)
 }

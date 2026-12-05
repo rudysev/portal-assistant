@@ -1,14 +1,15 @@
 package com.portal.commons.audio
 
 import com.portal.commons.DebugLog
+import java.io.File
 
 /**
- * Configuration for [WakeMicEngine]: the [wakeWords] its one wake detector listens for, on the [model] it loads.
+ * Configuration for [WakeMicEngine]: the [modelDir] its one wake detector loads to listen for "hey jarvis".
  *
  * **Threading contract** (consumer callbacks):
  * - [onWake] — **capture thread** (the engine's `wake-capture` thread). Invoked synchronously on a match so
- *   the consumer can pause capture with minimum latency (~one frame) before handoff. Post to your service's
- *   main/arbiter thread before touching UI or other capture state.
+ *   the consumer can pause capture with minimum latency (~one frame) before it hands the mic to a conversation.
+ *   Post to your service's main thread before touching UI or other capture state.
  * - [onReady], [onUnavailable], [onCaptureLost] — **main thread**. The engine always posts these to the main looper
  *   and never runs them inline, even when the event happens on the main thread, so none runs inside a call you are
  *   making to the engine (its constructor included). Consumers can update service/UI state directly. None is
@@ -16,8 +17,8 @@ import com.portal.commons.DebugLog
  * - [beforeMicAcquire] — **caller thread** of [WakeMicEngine.start], synchronously before the mic is opened.
  */
 data class WakeMicConfig(
-    val wakeWords: List<WakeWord>,
-    val model: WakeModel,
+    /** The **wake model** (see `GLOSSARY.md`): a complete, already-unpacked Vosk model on disk. */
+    val modelDir: File,
     val wakeHandoffCooldownMs: Long = DEFAULT_WAKE_HANDOFF_COOLDOWN_MS,
     val onWake: (WakeEvent) -> Unit,
     /** The wake model has loaded and the first Decoder is built: wakes can arise from now on. */
@@ -37,7 +38,7 @@ data class WakeMicConfig(
     companion object {
         /**
          * The handoff cooldown: for this long after a wake is delivered the wake detector is fed no frames, so no
-         * wake of any wake id arises, covering the gap until capture pauses for the handoff.
+         * second wake arises, covering the gap until the consumer pauses capture to hand the mic to the conversation.
          */
         const val DEFAULT_WAKE_HANDOFF_COOLDOWN_MS = 1_500L
     }

@@ -61,7 +61,7 @@ class ConversationHostTest {
         host.start(Trigger.MicTap)
         log.clear()
 
-        host.start(Trigger.WakeWord("w-1"))
+        host.start(Trigger.WakeWord)
 
         assertEquals(emptyList<String>(), log)
         assertEquals(1, conversations.size)
@@ -110,7 +110,7 @@ class ConversationHostTest {
         host.start(Trigger.MicTap)
         conversation.endsOnItsOwn()
 
-        host.start(Trigger.WakeWord("w-2"))
+        host.start(Trigger.WakeWord)
 
         assertEquals(2, conversations.size)
         assertTrue(host.live)

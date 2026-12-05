@@ -40,7 +40,7 @@ class ForegroundWake(
     private val io: Executor,
     private val main: Executor,
     later: (delayMs: Long, task: Runnable) -> Unit,
-    private val onWake: (wakeId: String) -> Unit,
+    private val onWake: () -> Unit,
     private val onSetup: (ModelSetup) -> Unit,
     private val pinAnchor: () -> Unit,
 ) : ConversationWake {
@@ -57,7 +57,7 @@ class ForegroundWake(
 
     // Every report hops to main.
     private val listener = object : Detector.Listener {
-        override fun onWake(wakeId: String) = main.execute { heard(wakeId) }
+        override fun onWake() = main.execute { heard() }
 
         override fun onUnavailable() = main.execute { modelFailedToLoad() }
 
@@ -148,10 +148,10 @@ class ForegroundWake(
         detector?.pause()
     }
 
-    private fun heard(wakeId: String) {
+    private fun heard() {
         if (closed) return
         pauseDetector()
-        onWake(wakeId)
+        onWake()
     }
 
     /**
