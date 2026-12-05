@@ -8,7 +8,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -70,7 +69,6 @@ class AssistantService : Service() {
         LocationProvider.refreshIfStale(applicationContext)
         val mainHandler = Handler(Looper.getMainLooper())
         foregroundWake = ForegroundWake(
-            supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
             micPermitted = {
                 checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             },
