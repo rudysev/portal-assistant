@@ -15,7 +15,7 @@
     only), a quiet accent "Add a search key …" line under the
     chips opens Settings. A quiet setup line (fed by `wake/WakeSetupStatus`) shows the wake model download
     ("Setting up voice wake… n%", or that it didn't finish) and, once set up, says when hands-free is **deaf** and
-    why: the corner window is closed, or the Portal is silencing the mic.
+    why: the corner window is gone, or the Portal is silencing the mic.
   - **Connecting / listening (pre-transcript):** a center-stage `ConversationStatus` — a large cross-faded
     "Connecting…/Listening…" word above a reactive `ListeningOrb` (indeterminate pulse while connecting; mic-
     level scaling while listening). The orb is the sole audio-reactive element here, so the bottom bar shows
@@ -28,8 +28,9 @@
     reads cleanly.
 
   **PiP anchor:** `PipAnchorActivity` draws only the resting `Orb` (`ui/Orb`, shared with `ListeningOrb`) on a dark
-  background in the picture-in-picture window; it has no controls. Expanding it opens the main screen, closing it
-  is a dismiss (see `docs/architecture.md` and ADR 0004).
+  background in the picture-in-picture window; it has no controls. Expanding it opens the main screen; a close from
+  the PiP menu, where the firmware offers one, is a dismiss. The gen1 PiP menu has no close button and dragging
+  doesn't dismiss, so there the Hands-free switch is the way to remove it (see `docs/architecture.md` and ADR 0004).
 
   **Active timers** render as live countdown cards above the content in any state (`TimerCards`, fed by the
   process-wide `conversation/tools/TimerStore`; ✕ to cancel). **Failures** (offline / couldn't-connect /

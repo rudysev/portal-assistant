@@ -141,7 +141,9 @@ _Avoid_: Wake detector (that's the part that hears the phrase), hotword, hands-f
 **PiP anchor**:
 Jarvis's small picture-in-picture window in the bottom-right corner, showing the resting **Orb**. It exists only to
 keep Jarvis counted as foreground with another app in front, so the wake word and the conversation it starts hear
-real audio. Pinned when Jarvis comes up to standby; expanding it opens the main screen, closing it dismisses it.
+real audio. Pinned when Jarvis comes up to standby; expanding it opens the main screen. Where the PiP menu offers a
+close, closing it dismisses it; on gen1 it has none (and dragging doesn't dismiss), so the **Hands-free** switch is
+how a user removes it.
 _Avoid_: Overlay, floating window, bubble, PiP (on its own)
 
 **Hands-free**:
@@ -150,7 +152,7 @@ Starting a conversation with the wake word rather than a tap. A Settings switch,
 _Avoid_: Always listening, voice wake
 
 **Deaf**:
-Hands-free is on but Jarvis can't hear the wake word: the **PiP anchor** keeps being lost, or the Portal is silencing
+Hands-free is on but Jarvis can't hear the wake word: the **PiP anchor** is lost, or the Portal is silencing
 the mic while Jarvis counts as foreground. Jarvis says so, with the reason, on the idle home; a mic tap still works.
 _Avoid_: Wake off (that's hands-free switched off), muted
 

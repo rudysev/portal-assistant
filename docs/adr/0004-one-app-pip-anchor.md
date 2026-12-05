@@ -39,11 +39,21 @@ Jarvis is the only app, on every Portal.
 - The **PiP anchor** is a separate, controlless activity (its own task, out of recents) that enters picture-in-picture
   at once, at the smallest size Android allows, in the bottom-right corner, showing the resting Orb. Jarvis pins it
   when it comes up to standby and whenever it is lost away from the main screen, after a delay that backs off on
-  repeated losses (5 s doubling to a 300 s cap). Expanding it opens the main screen; closing it counts as dismissing
-  it.
+  repeated losses (5 s doubling to a 300 s cap). An ask that the anchor doesn't answer within the current delay
+  counts as a loss. Coming back to the main screen resets the backoff on purpose: the user returned, so the next
+  loss is a fresh one, not more of the same fight. Expanding it opens the main screen. Where the PiP menu offers a
+  close, closing it counts as dismissing it; the gen1 PiP menu has only expand (no close or settings button) and
+  dragging it to an edge doesn't dismiss it, so on gen1 the Hands-free switch is how a user gets rid of it.
+- **Pinning uses a hidden-API fallback.** gen1 firmware hides `FEATURE_PICTURE_IN_PICTURE` from apps
+  (`hasSystemFeature` is false in-process although `pm list features` lists it), and Android 9's
+  `Activity.enterPictureInPictureMode` checks that feature in-process and returns false without asking the system,
+  which does support PiP. So `PipEntry` tries the public API first, then calls the activity manager's
+  `enterPictureInPictureMode(token, params)` by reflection (hidden API, lint suppressed with the reason). This is
+  what pins the anchor on gen1. On API 29 the fallback goes through `ActivityTaskManager` instead, and that path has
+  not yet run on a device.
 - A **Hands-free** setting (on by default) turns all of this off: off releases the wake mic, removes the anchor and
   stops asking for it. A mic tap works either way.
-- When hands-free is on but Jarvis can't hear the wake word (the anchor keeps being lost, or the Portal silences the
+- When hands-free is on but Jarvis can't hear the wake word (the anchor is lost, or the Portal silences the
   mic while Jarvis counts as foreground), it is reported as **deaf**, with the reason, on the idle home.
 - "hey jarvis" is the only wake word, fixed in the app. There is no wake-word discovery and no wake contract.
 - portal-commons' code is this repo's `:commons` and `:commons-android` modules, imported with its history. The
@@ -59,8 +69,8 @@ Jarvis is the only app, on every Portal.
 - **"Background trigger = orange bar only; the Activity opens only when the user opens it"** stays for the main
   screen. A wake from the background still shows only the orange bar. The PiP anchor shows without the user opening
   it, and that's acceptable because it is not the app: it has no controls and shows no conversation, it covers a
-  corner a little larger than the PiP minimum, it can be dismissed (Jarvis backs off instead of fighting) or switched
-  off in Settings, and it is the only way the Portal lets a sideloaded app hear anything with another app in front.
+  corner a little larger than the PiP minimum, it can be switched off in Settings (and dismissed where the PiP
+  menu has a close; Jarvis backs off instead of fighting), and it is the only way the Portal lets a sideloaded app hear anything with another app in front.
 - **portal-wake's "Android 10 is unsupported for hands-free wake — settled"** note, which said the only fix was a
   privileged `/system/priv-app` install with `CAPTURE_AUDIO_HOTWORD`, is superseded: the PiP anchor works without one
   (proven on gen1; gen2 to confirm on a device).
@@ -86,7 +96,9 @@ Jarvis is the only app, on every Portal.
 - A Meta update that hides PiP activities from the policy, or blocks PiP for sideloaded apps, would break hands-free
   again; the check above tells within seconds.
 - On gen2 (API 29) pinning the anchor from the background relies on the `SYSTEM_ALERT_WINDOW` grant the installer
-  already makes. The `PICTURE_IN_PICTURE` app-op must stay allowed, and freeform settings must not be set.
+  already makes, and the hidden-API fallback's API 29 path is unverified until a gen2 run.
+- The hidden-API fallback can break with a firmware update that changes the activity manager's signature; the
+  public API stays first, and a failed entry finishes the anchor and is reported as deaf. The `PICTURE_IN_PICTURE` app-op must stay allowed, and freeform settings must not be set.
 - One persistent notification (Jarvis's resident service) instead of two, and a mic tap no longer churns against a
   second app on `VOICE_RECOGNITION`.
 - Capture and wake are developed, tested and released here; `./gradlew check` runs the modules' tests.
