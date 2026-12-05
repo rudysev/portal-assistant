@@ -78,14 +78,25 @@ restore_hey_alexa() {
   fi
 }
 
+# True when the PiP anchor is in the pinned stack: its record inside a "Stack #N: ... mode=pinned" section of
+# `dumpsys activity activities`. A record anywhere else (a fullscreen stack, e.g. finishing after a failed PiP entry)
+# isn't a pinned anchor. A section ends at the next stack, or at a line indented two spaces or less.
+ANCHOR_ACTIVITY="${ANCHOR_ACTIVITY:-PipAnchorActivity}"
+anchor_pinned() {
+  dev_out "dumpsys activity activities" | awk -v anchor="$PKG/.$ANCHOR_ACTIVITY" '
+    /^ *Stack #[0-9]+:/ { pinned = ($0 ~ /mode=pinned/); next }
+    /^[^ ]/ || /^ [^ ]/ || /^  [^ ]/ { pinned = 0 }
+    pinned && index($0, anchor) { found = 1 }
+    END { exit !found }'
+}
+
 # After the standby broadcast: the service comes up to standby and pins the PiP anchor (Jarvis's corner window, which
 # keeps it counted as foreground so the Portal lets its mic hear). Waits up to ANCHOR_WAIT_SECONDS for the anchor to
-# show in the activity stack. 0 = pinned.
-ANCHOR_ACTIVITY="${ANCHOR_ACTIVITY:-PipAnchorActivity}"
+# be pinned. 0 = pinned.
 await_anchor() {
   local i=0 wait="${ANCHOR_WAIT_SECONDS:-15}"
   while [ "$i" -lt "$wait" ]; do
-    case "$(dev_out "dumpsys activity activities")" in *"$PKG/.$ANCHOR_ACTIVITY"*) return 0 ;; esac
+    anchor_pinned && return 0
     sleep 1; i=$((i + 1))
   done
   return 1

@@ -399,8 +399,30 @@ function HeyAlexa-State {
   return "off"
 }
 
-# True when the PiP anchor (Jarvis's corner window) is in the activity stack.
-function Anchor-Pinned { return ((A shell "dumpsys activity activities") -join "`n").Contains("$($cfg["PKG"])/.PipAnchorActivity") }
+# True when the PiP anchor (Jarvis's corner window) is in the pinned stack: its record inside a
+# "Stack #N: ... mode=pinned" section of `dumpsys activity activities` (mirror of handsfree.sh's anchor_pinned). A
+# record anywhere else (a fullscreen stack, e.g. finishing after a failed PiP entry) isn't a pinned anchor. A section
+# ends at the next stack, or at a line indented two spaces or less.
+function Anchor-Pinned {
+  $anchor = "$($cfg["PKG"])/.PipAnchorActivity"
+  $pinned = $false
+  foreach ($line in @(A shell "dumpsys activity activities")) {
+    if ($line -match '^ *Stack #\d+:') { $pinned = $line -match 'mode=pinned'; continue }
+    if ($line -match '^ {0,2}\S') { $pinned = $false }
+    if ($pinned -and $line.Contains($anchor)) { return $true }
+  }
+  return $false
+}
+
+# Waits up to ANCHOR_WAIT_SECONDS for the anchor to be pinned (mirror of handsfree.sh's await_anchor).
+function Await-Anchor {
+  $wait = if ($env:ANCHOR_WAIT_SECONDS) { [int]$env:ANCHOR_WAIT_SECONDS } else { 15 }
+  for ($i = 0; $i -lt $wait; $i++) {
+    if (Anchor-Pinned) { return $true }
+    Start-Sleep -Seconds 1
+  }
+  return $false
+}
 
 # ----- launch + standby ------------------------------------------------------
 function Launch-App {
@@ -410,18 +432,14 @@ function Launch-App {
 }
 # Bring the resident service up to standby: it stays warm for the next "hey jarvis" / tap and pins the PiP anchor
 # (Jarvis's corner window), which lets its wake detector hear. No reboot needed. Then wait up to
-# ANCHOR_WAIT_SECONDS for the anchor to show in the activity stack (mirror of handsfree.sh's report_anchor).
+# ANCHOR_WAIT_SECONDS for the anchor to be pinned (mirror of handsfree.sh's report_anchor).
 function Start-Standby {
   Step "Starting Jarvis's background service and hands-free 'hey jarvis'"
   A shell "am broadcast -a $($cfg["STANDBY_ACTION"]) -n $($cfg["RECEIVER"]) -f 0x20" | Out-Null
   Ok "Running in standby"
-  $wait = if ($env:ANCHOR_WAIT_SECONDS) { [int]$env:ANCHOR_WAIT_SECONDS } else { 15 }
-  for ($i = 0; $i -lt $wait; $i++) {
-    if (Anchor-Pinned) {
-      Ok "Hands-free on: Jarvis's corner window (the anchor) is pinned, so 'hey jarvis' works from any screen"
-      return
-    }
-    Start-Sleep -Seconds 1
+  if (Await-Anchor) {
+    Ok "Hands-free on: Jarvis's corner window (the anchor) is pinned, so 'hey jarvis' works from any screen"
+    return
   }
   Warn "Jarvis's corner window hasn't shown yet; 'hey jarvis' works once it's pinned. If it doesn't appear, open"
   Warn "Jarvis once, and check that hands-free is on in Jarvis > Settings."

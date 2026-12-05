@@ -18,8 +18,8 @@ touch "$FIX/jarvis.apk"
 
 # The stand-in adb. The device: $DEV/packages and $DEV/disabled (one package per line), $DEV/marker (the installer's
 # "we turned Hey Alexa off" file), $DEV/standby (the standby broadcast arrived: the anchor is pinned, unless
-# $DEV/no-anchor). $DEV/log has
-# every call. Both installers pass device commands either as one string or as words; "$*" covers both.
+# $DEV/no-anchor, or $DEV/unpinned-anchor: its record is only in a fullscreen stack, e.g. finishing after a failed
+# PiP entry). $DEV/log has every call. Both installers pass device commands either as one string or as words; "$*" covers both.
 cat > "$FIX/bin/adb" <<'EOF'
 #!/usr/bin/env bash
 D="$FAKE_DEVICE"; echo "$*" >> "$D/log"
@@ -44,8 +44,18 @@ case "$*" in
   *"rm "*hey-alexa*) rm -f "$D/marker" ;;
   *"&& echo yes"*) echo yes ;;   # a Gemini / Search key is already on the device: no prompts
   *"am broadcast"*STANDBY*) touch "$D/standby" ;;
-  *"dumpsys activity activities"*)
-    [ -f "$D/standby" ] && [ ! -f "$D/no-anchor" ] && echo "    * ActivityRecord{4e1 u0 com.portal.assistant/.PipAnchorActivity t12}"; true ;;
+  *"dumpsys activity activities"*) # the layout of a gen1's dump, trimmed
+    anchor="      * Hist #0: ActivityRecord{4e1 u0 com.portal.assistant/.PipAnchorActivity t12}"
+    echo "Display #0 (activities from top to bottom):"
+    if [ -f "$D/standby" ] && [ ! -f "$D/no-anchor" ] && [ ! -f "$D/unpinned-anchor" ]; then
+      printf '  Stack #5: type=standard mode=pinned\n    * TaskRecord{9a2 #12 A=com.portal.assistant.anchor}\n%s\n' "$anchor"
+    fi
+    printf '  Stack #0: type=home mode=fullscreen\n      * Hist #0: ActivityRecord{1c u0 com.immortal.launcher/.HomeActivity t3}\n'
+    if [ -f "$D/standby" ] && [ -f "$D/unpinned-anchor" ]; then
+      printf '  Stack #3: type=standard mode=fullscreen\n%s\n' "$anchor"
+    fi
+    echo "  mFocusedStack=ActivityStack{137 stackId=0 type=home mode=fullscreen visible=true}"
+    echo "   mPinnedStack=ActivityStack{927 stackId=5 type=standard mode=pinned visible=true}" ;;
 esac
 exit 0
 EOF
@@ -69,11 +79,13 @@ touch "$FIX/repo/app/build/outputs/apk/debug/app-debug.apk"
 cp "$ROOT/setup.sh" "$FIX/repo/"
 ln -s "$FIX/prov" "$FIX/repo/provisioning"
 
-# A fresh fake Portal: device <packages...>; then `disabled <pkg>` / `anchor_never_shows` for its state.
+# A fresh fake Portal: device <packages...>; then `disabled <pkg>` / `anchor_never_shows` / `anchor_not_pinned` for
+# its state.
 device() { rm -rf "${FIX:?}/dev"; mkdir "$FIX/dev"; : > "$FIX/dev/disabled"; : > "$FIX/dev/packages"
            for p in "$@"; do echo "$p" >> "$FIX/dev/packages"; done; }
 disabled() { echo "$1" >> "$FIX/dev/disabled"; }
 anchor_never_shows() { touch "$FIX/dev/no-anchor"; }
+anchor_not_pinned() { touch "$FIX/dev/unpinned-anchor"; }
 
 # Runs one installer action (install / uninstall / status) with the shell ($SHELL_UNDER_TEST=sh) or Windows (=ps1)
 # installer, or the dev tool setup.sh (=setup, install only). Output in $FIX/out.txt.
@@ -158,6 +170,12 @@ suite() {
   run install
   check "install warns when the anchor doesn't show" 'said "corner window"'
   check "and still finishes" 'said "Done"'
+
+  device; anchor_not_pinned
+  run install
+  check "install doesn't count an anchor record outside the pinned stack" '! said "Hands-free on"'
+  run status
+  check "and neither does status" 'said "Hands-free: off"'
 
   device com.millennium com.portal.assistant
   run status
