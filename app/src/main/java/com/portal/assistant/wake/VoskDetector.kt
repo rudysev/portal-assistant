@@ -32,9 +32,9 @@ class VoskDetector(context: Context, modelDir: File, listener: Detector.Listener
 
     internal companion object {
         /**
-         * The "jarvis" confidence a wake must clear, also declared to portal-wake in the manifest so both detectors
-         * judge alike. Genuine wakes on the Portal decode jarvis at 0.98 or above (208 of 211 logged); speakerphone
-         * speech across the room decoded a clean "hey jarvis" with jarvis at 0.90, which this rejects.
+         * The "jarvis" confidence a wake must clear. Genuine wakes on the Portal decode jarvis at 0.98 or above (208 of
+         * 211 logged); speakerphone speech across the room decoded a clean "hey jarvis" with jarvis at 0.90, which this
+         * rejects.
          */
         const val JARVIS_MIN_CONF = 0.95
 

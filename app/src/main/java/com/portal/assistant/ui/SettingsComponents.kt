@@ -52,7 +52,7 @@ import com.portal.commons.DebugLog
 internal fun SoundsSection(subtle: Color) {
     val context = LocalContext.current
     var toneEnabled by remember { mutableStateOf(AppPrefs.listeningToneEnabled(context)) }
-    // Plain collectAsState, like the Speaker preview: a conversation that starts while Settings is open (gen2 wake
+    // Plain collectAsState, like the Speaker preview: a conversation that starts while Settings is open (wake
     // word) must still suppress the preview.
     val conversation by ConversationHub.session.collectAsState()
     val conversationLive = conversation.phase != ConversationHub.UiPhase.IDLE

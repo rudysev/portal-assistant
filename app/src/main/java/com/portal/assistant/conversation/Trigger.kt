@@ -11,7 +11,7 @@ sealed interface Trigger {
     /** How the trigger reads in debug.txt, e.g. `wake:jarvis`. */
     val logLabel: String
 
-    /** "hey jarvis" — from portal-wake's hand-off (gen1) or the foreground detector (gen2). [wakeId] is for the log. */
+    /** "hey jarvis" — from Jarvis's own foreground detector. [wakeId] is for the log. */
     data class WakeWord(val wakeId: String) : Trigger {
         override val logLabel: String get() = "wake:$wakeId"
     }

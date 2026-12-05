@@ -13,9 +13,9 @@ import java.util.zip.ZipInputStream
 /**
  * Fetches the Vosk wake model at **runtime** so it isn't shipped in the APK.
  *
- * The (large) English model is only needed by the **gen2 (Android 10+) foreground "hey jarvis" detector**;
- * bundling it would be dead weight on gen1, where portal-wake owns wake and ships its own copy. So the
- * assistant downloads it on first gen2 use and unpacks it into `filesDir`, where [VoskDetector] loads it.
+ * The (large) English model is needed by the foreground "hey jarvis" detector on every Portal; bundling it would
+ * bloat the APK. So the assistant downloads it on first use and unpacks it into `filesDir`, where [VoskDetector]
+ * loads it.
  * Idempotent: once [isInstalled] it never re-fetches. The production [WakeModelStore] behind [ForegroundWake].
  *
  * [install] is blocking (network fetch + unzip) — call it off the main thread; it reports 0f‑1f progress for

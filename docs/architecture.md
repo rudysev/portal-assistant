@@ -280,7 +280,7 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as portal-wake'
 
 ## Layout
 
-`wake/` — `WakeHandoffReceiver` (trigger entry), `ForegroundWake` (gen2 Foreground wake) + its ports
+`wake/` — `ForegroundWake` (Foreground wake, every Portal; the only wake trigger) + its ports
 `WakeModelStore`/`Detector` and their adapters `WakeModelInstaller`/`VoskDetector`, `WakeSetupStatus` (the model
 setup the idle home shows) · `service/AssistantBootReceiver` (boot/STANDBY → bring the
 resident service up) · `service/AssistantService` (**resident** foreground service: mic-less standby ↔
@@ -304,8 +304,6 @@ bar) + `UiVisibility` (foreground flag, read only for the orange bar) · `MainAc
 `com.portal:commons` (`DebugLog`, `PcmLevel`, `PcmCapture`/`PcmDevice`, `PcmCaptureFormat`) +
 the Android-library `com.portal:commons-android` (`com.portal.commons.audio.AudioRecordPcmDevice`, the
 shared mic shell, plus `WakeMicEngine` / `WakeMicConfig` / `WakeModel.Unpacked` for the
-gen2 foreground detector). Two plugin contracts are **not** shared deps — we mirror their literal strings: the outbound
-`ToolContract` is **local to this app** (`conversation/tools/ToolContract`); the inbound wake contract
-(`com.portal.wake.action.WAKE` / `…extra.ID`) is **portal-wake's** `WakeContract`, mirrored as literals in
-`wake/WakeHandoffReceiver`.
+foreground detector). The outbound `ToolContract` is **local to this app** (`conversation/tools/ToolContract`), not a
+shared dep. There is no inbound wake contract: the portal-wake hand-off is retired.
 

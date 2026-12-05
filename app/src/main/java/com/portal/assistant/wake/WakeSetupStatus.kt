@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** Foreground wake's one-time model setup, as the idle home shows it. */
 sealed interface ModelSetup {
-    /** Nothing to show: model installed/downloaded, or gen1 (no in-app detector). */
+    /** Nothing to show: model installed/downloaded. */
     data object Idle : ModelSetup
 
     /** The one-time model download is in flight; [progress] is 0f–1f. */

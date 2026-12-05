@@ -211,9 +211,9 @@ private fun SearchKeyNudgeLine(onOpenSettings: () -> Unit) {
 }
 
 /**
- * A quiet one-line indicator for the one-time **gen2** wake-model download ([WakeSetupStatus]):
+ * A quiet one-line indicator for the one-time wake-model download ([WakeSetupStatus]):
  * while it fetches, "Setting up voice wake… NN%"; on failure, a soft note that tap-to-talk still works.
- * Renders nothing once the model is present — so it's invisible on gen1 and after the first download.
+ * Renders nothing once the model is present — so it's invisible after the first download.
  */
 @Composable
 private fun WakeSetupIndicator() {
