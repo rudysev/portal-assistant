@@ -1,10 +1,15 @@
 package com.portal.assistant
 
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.ActivityManager
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
+import android.os.IBinder
 import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -94,12 +99,44 @@ class PipAnchorActivity : ComponentActivity() {
 
     private fun enterPip() {
         val params = PictureInPictureParams.Builder().setAspectRatio(Rational(ASPECT_WIDTH, ASPECT_HEIGHT)).build()
-        // Throws if PiP is unavailable (e.g. its appop denied): then there's no anchor, and the activity must not
-        // sit full screen over the user's app.
-        enteredPip = runCatching { enterPictureInPictureMode(params) }
-            .onFailure { DebugLog.log("PiP anchor couldn't enter picture-in-picture: ${it.message}") }
-            .getOrDefault(false)
-        if (enteredPip) DebugLog.log("PiP anchor pinned") else finish()
+        // The public API refuses on a gen1 (see PipEntry); then ask the activity manager directly. If both fail
+        // there's no anchor, and the activity must not sit full screen over the user's app.
+        val outcome = PipEntry.enter(
+            publicApi = { enterPictureInPictureMode(params) },
+            systemCall = { enterPipBySystemCall(params) },
+            onFailure = { DebugLog.log("PiP anchor couldn't enter picture-in-picture: ${it.message}") },
+        )
+        enteredPip = outcome != PipEntry.Outcome.Refused
+        when (outcome) {
+            PipEntry.Outcome.Pinned -> DebugLog.log("PiP anchor pinned")
+
+            PipEntry.Outcome.PinnedBySystemCall -> DebugLog.log("PiP anchor pinned (system call)")
+
+            PipEntry.Outcome.Refused -> {
+                DebugLog.log("PiP anchor refused picture-in-picture")
+                finish()
+            }
+        }
+    }
+
+    /**
+     * `enterPictureInPictureMode(token, params)` on the activity manager (API 28) or activity task manager (API 29+),
+     * the call `Activity.enterPictureInPictureMode` makes once its in-process feature check passes. Reflection: it's
+     * hidden API, deliberately: it's the only way in while the firmware hides the PiP feature (see [PipEntry]), and a
+     * failure here only means no anchor, which Foreground wake already reports.
+     */
+    @SuppressLint("DiscouragedPrivateApi", "PrivateApi")
+    private fun enterPipBySystemCall(params: PictureInPictureParams): Boolean {
+        val token = Activity::class.java.getDeclaredField("mToken").apply { isAccessible = true }.get(this)
+        val managerClass = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            Class.forName("android.app.ActivityTaskManager")
+        } else {
+            ActivityManager::class.java
+        }
+        val manager = managerClass.getMethod("getService").invoke(null)
+        return manager.javaClass
+            .getMethod("enterPictureInPictureMode", IBinder::class.java, PictureInPictureParams::class.java)
+            .invoke(manager, token, params) as Boolean
     }
 
     companion object {
