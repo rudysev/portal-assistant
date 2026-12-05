@@ -56,6 +56,8 @@ docs/*
 !docs/ui.md
 !docs/tooling.md
 !docs/history.md
+# ...and the architecture decision records.
+!docs/adr/
 
 # portal-gemini-chat specifics (kept from the original .gitignore)
 build/

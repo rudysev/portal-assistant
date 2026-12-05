@@ -136,7 +136,7 @@ internal class DeviceAudio(private val hush: Hush, outputPlaying: () -> Boolean)
 
     private companion object {
         // Real mics never deliver this long a run of exact zeros (the longest seen on Portal+ gen1 was ~137 ms; see
-        // portal-apps ADR 0002), so a run this long is the system silencing us.
+        // ADR 0002), so a run this long is the system silencing us.
         const val SILENCE_WINDOW_MS = 500L
     }
 }

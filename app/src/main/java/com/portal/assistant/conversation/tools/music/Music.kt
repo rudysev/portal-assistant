@@ -8,7 +8,7 @@ import org.json.JSONObject
 /**
  * **Music**: the music tools behind the `Tool` seam. Picks the session or app a command targets, builds every result
  * the model reads, decides which **music command** makes a **final turn**, and keeps the conversation's [hush]
- * invisible to the model (ADR 0001). Reaches the device only through [sessions] and [apps]; [ownPkg] (our own session)
+ * invisible to the model. Reaches the device only through [sessions] and [apps]; [ownPkg] (our own session)
  * is never targeted. Built per conversation by `ToolRegistry`; its tools run on the tool-executor thread,
  * immediately (never deferred to turn end).
  */

@@ -11,7 +11,7 @@ import java.io.File
  * warm process instead of paying a cold spawn (see [AssistantService] for the latency rationale).
  *
  * On the Portal (Android 9 / API 28) a background-started foreground service from a boot broadcast is
- * allowed. Same "stopped state" caveat as portal-wake: Android won't deliver BOOT_COMPLETED until a
+ * allowed. The "stopped state" caveat applies: Android won't deliver BOOT_COMPLETED until a
  * component has run once since install, and this app's only launchable component is the Activity — so
  * `setup.sh` kicks [ACTION_STANDBY] once after install; from then on boot start-up is automatic.
  */

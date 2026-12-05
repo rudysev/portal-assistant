@@ -2,7 +2,7 @@ package com.portal.assistant.audio
 
 /**
  * One conversation's **hush**: other apps' audio (music, videos) quiet for the length of the conversation, then back
- * on its own. Best effort: a denied or lost hush changes nothing about how the conversation runs (ADR 0001).
+ * on its own. Best effort: a denied or lost hush changes nothing about how the conversation runs.
  *
  * One per conversation, made by the engine factory and discarded with the engine; the engine starts and lifts it
  * through [com.portal.assistant.conversation.EngineAudio], and its tools see the same instance. Production adapter:
