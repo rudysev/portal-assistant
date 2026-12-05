@@ -116,7 +116,6 @@ class WakeMicEngineTest {
         newDevice: () -> PcmDevice = { device },
     ) = WakeMicEngine(
         WakeMicConfig(
-            wakeWords = listOf(JARVIS),
             model = model,
             wakeHandoffCooldownMs = 1_500L,
             onWake = {
@@ -194,7 +193,7 @@ class WakeMicEngineTest {
         nowMs = 1_499L
         pushWake(3)
 
-        assertEquals(listOf("jarvis"), wakes.map { it.wakeId })
+        assertEquals(1, wakes.size)
         assertEquals(listOf(TAG_PRIME, 2), heard())
     }
 
@@ -208,9 +207,9 @@ class WakeMicEngineTest {
         readyEngine()
         pushWake(2)
 
-        assertEquals(listOf(WakeEvent("jarvis", "hey(97) jarvis(81)")), wakes)
+        assertEquals(listOf(WakeEvent("hey(97) jarvis(99)")), wakes)
         assertEquals(listOf("wake-capture"), wakeThreads)
-        assertTrue(logs.contains("wake detected → jarvis [hey(97) jarvis(81)]"))
+        assertTrue(logs.contains("wake detected [hey(97) jarvis(99)]"))
     }
 
     @Test fun onReadyIsDeliveredThroughTheMainThreadPosterAtTheFirstFrameAfterTheModelLoads() {

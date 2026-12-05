@@ -19,7 +19,7 @@ class WakeDetectorRaceTest {
     private val model = FakeVoskModel()
     private val callbacks = RecordingCallbacks()
 
-    private fun detector() = callbacks.detector(loader, listOf(JARVIS))
+    private fun detector() = callbacks.detector(loader)
 
     /**
      * Deliver the model on a `wake-model-load` thread; [during] runs while that delivery is (or would be) mid-build.
@@ -32,17 +32,6 @@ class WakeDetectorRaceTest {
         during()
         gate.release()
         load.join(5_000)
-    }
-
-    @Test(timeout = 10_000)
-    fun grammarSwapDuringLoadLeavesOneLiveDecoderOnTheNewWords() {
-        val d = detector()
-        loadRacing { d.updateWakeWords(listOf(ALEXA)) }
-        d.accept(frame(2), FRAME)
-
-        val live = model.decoders.single { it.fed.isNotEmpty() }
-        assertEquals(ALEXA_GRAMMAR, live.grammar)
-        assertTrue("every other decoder freed", (model.decoders - live).all { it.closed })
     }
 
     @Test(timeout = 10_000)

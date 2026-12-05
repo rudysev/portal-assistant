@@ -54,7 +54,6 @@ class VoskReplayStopTest {
     private val device = PermitDevice()
     private val engine = WakeMicEngine(
         WakeMicConfig(
-            wakeWords = listOf(JARVIS),
             model = WakeModel.Bundled,
             onWake = {},
             log = { logs.add(it) },

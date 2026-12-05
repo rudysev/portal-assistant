@@ -21,7 +21,7 @@ class ForegroundWakeTest {
     private val main = SteppedExecutor()
     private val later = DelayedExecutor()
     private val detectors = mutableListOf<FakeDetector>()
-    private val wakes = mutableListOf<String>()
+    private var wakes = 0
     private val setups = mutableListOf<ModelSetup>()
     private val events = mutableListOf<String>() // detector pauses and wakes, in order
     private var micPermitted = true
@@ -35,9 +35,9 @@ class ForegroundWakeTest {
         io = io,
         main = main,
         later = later,
-        onWake = { wakeId ->
-            wakes += wakeId
-            events += "onWake($wakeId)"
+        onWake = {
+            wakes++
+            events += "onWake"
         },
         onSetup = { setups += it },
     )
@@ -235,10 +235,10 @@ class ForegroundWakeTest {
         val wake = foregroundWake()
         wake.foregrounded()
 
-        detector.hears("jarvis")
-        assertTrue(wakes.isEmpty()) // delivered on main
+        detector.hears()
+        assertEquals(0, wakes) // delivered on main
         main.runAll()
-        assertEquals(listOf("pause", "onWake(jarvis)"), events)
+        assertEquals(listOf("pause", "onWake"), events)
 
         wake.conversationStarting() // the service's usual call — a harmless repeat
         wake.conversationEnded()
@@ -271,11 +271,11 @@ class ForegroundWakeTest {
 
         wake.foregrounded()
         wake.conversationEnded()
-        detector.hears("jarvis") // a wake already in flight from the capture thread
+        detector.hears() // a wake already in flight from the capture thread
         main.runAll()
         assertEquals(1, detectors.size)
         assertEquals(1, detector.starts)
-        assertTrue(wakes.isEmpty())
+        assertEquals(0, wakes)
     }
 
     @Test fun aDownloadLandingAfterCloseArmsNothing() {
@@ -415,7 +415,7 @@ class ForegroundWakeTest {
             closed = true
         }
 
-        fun hears(wakeId: String) = listener.onWake(wakeId)
+        fun hears() = listener.onWake()
 
         fun reportsUnavailable() = listener.onUnavailable()
 

@@ -2,7 +2,6 @@ package com.portal.commons.audio
 
 import com.portal.commons.audio.ScriptedDecoder.Companion.frame
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,10 +19,9 @@ class WakeDecoderTest {
 
     private var now = 0L
 
-    private fun wakeDecoder(words: List<WakeWord> = listOf(JARVIS)): WakeDecoder? =
-        WakeDecoder.create(model, words, { diagnostics.add(it) }, clock = { now })
+    private fun wakeDecoder(): WakeDecoder? = WakeDecoder.create(model, { diagnostics.add(it) }, clock = { now })
 
-    private fun ready(words: List<WakeWord> = listOf(JARVIS)): WakeDecoder = checkNotNull(wakeDecoder(words))
+    private fun ready(): WakeDecoder = checkNotNull(wakeDecoder())
 
     /** Feed one finalizing frame that decodes [json]; returns the wake [WakeDecoder.accept] returned, if any. */
     private fun WakeDecoder.decode(json: String): WakeEvent? {
@@ -40,23 +38,13 @@ class WakeDecoderTest {
     // ---- final-result decoding → wake / near-miss / flushed final -----------------------------------
 
     @Test fun confidentWakeIsReturnedWithItsDecode() {
-        assertEquals(wake("jarvis", "hey(97) jarvis(81)"), ready().decode(HEY_JARVIS_CONFIDENT))
+        assertEquals(wake("hey(97) jarvis(99)"), ready().decode(HEY_JARVIS_CONFIDENT))
         assertEquals(emptyList<String>(), diagnostics)
     }
 
-    @Test fun textOnlyDecodeHasNoConfidence_soOnlyALenientRouteFires() {
+    @Test fun textOnlyDecodeHasNoConfidence_soItDoesNotFire() {
         assertNull(ready().decode("""{"text":"hey jarvis"}"""))
         assertEquals(listOf("near-miss [hey jarvis] rejected: 'hey' under 0.8 floor"), diagnostics)
-    }
-
-    @Test fun textOnlyDecodeFiresALenientRoute() {
-        assertEquals(wake("jarvis", "hey jarvis"), ready(listOf(JARVIS_LENIENT)).decode("""{"text":"hey jarvis"}"""))
-    }
-
-    @Test fun lowConfidenceCleanPhraseFiresALenientRoute() {
-        val returned = ready(listOf(JARVIS_LENIENT))
-            .decode("""{"result":[{"conf":0.9,"word":"hey"},{"conf":0.2,"word":"jarvis"}],"text":"hey jarvis"}""")
-        assertEquals(wake("jarvis", "hey(90) jarvis(20)"), returned)
     }
 
     @Test fun emptyOrMalformedDecodesReportNothing() {
@@ -110,16 +98,6 @@ class WakeDecoderTest {
         val d = ready()
         now = 10_000
         d.reset()
-        d.frameAt(10_000 + IDLE - 1)
-        assertEquals(emptyList<String>(), diagnostics)
-        d.frameAt(10_000 + IDLE)
-        assertEquals(listOf(IDLE_RESET), diagnostics)
-    }
-
-    @Test fun wakeWordSwapRestartsTheClock() {
-        val d = ready()
-        now = 10_000
-        d.updateWakeWords(listOf(ALEXA))
         d.frameAt(10_000 + IDLE - 1)
         assertEquals(emptyList<String>(), diagnostics)
         d.frameAt(10_000 + IDLE)
@@ -224,10 +202,9 @@ class WakeDecoderTest {
 
     // ---- grammar ------------------------------------------------------------------------------------
 
-    @Test fun grammarListsEachPhraseLeadAndDecoysThenUnk_andABareKeywordOnlyForALeadlessWord() {
-        ready(listOf(JARVIS, ALEXA, COMPUTER))
-        val entries =
-            listOf("hey jarvis", "hey") + WakeMatcher.decoysFor(JARVIS) + listOf("hey alexa", "computer", "[unk]")
+    @Test fun grammarListsThePhraseTheLeadAndTheDecoysThenUnk_butNoBareKeyword() {
+        ready()
+        val entries = listOf("hey jarvis", "hey") + WakeMatcher.DECOYS + "[unk]"
         assertEquals(entries.joinToString(prefix = "[", postfix = "]") { "\"$it\"" }, model.decoders.single().grammar)
     }
 
@@ -236,7 +213,7 @@ class WakeDecoderTest {
         val d = ready()
         assertNull(model.decoders.single().grammar)
         // the matcher still runs over the open-vocabulary decode
-        assertEquals(wake("jarvis", "hey(97) jarvis(81)"), d.decode(HEY_JARVIS_CONFIDENT))
+        assertEquals(wake("hey(97) jarvis(99)"), d.decode(HEY_JARVIS_CONFIDENT))
     }
 
     // ---- warm-up ------------------------------------------------------------------------------------
@@ -254,42 +231,6 @@ class WakeDecoderTest {
         assertEquals(warmUp() + "frame:2" + "reset" + warmUp() + "frame:3", model.live.log)
     }
 
-    // ---- wake-word swap -----------------------------------------------------------------------------
-
-    @Test fun swapBuildsAWarmedDecoderAndClosesTheOld() {
-        val d = ready()
-        val old = model.live
-        d.updateWakeWords(listOf(ALEXA))
-
-        assertTrue(old.closed)
-        assertEquals(ALEXA_GRAMMAR, model.live.grammar)
-        assertEquals(warmUp(), model.live.log)
-        assertEquals(wake("alexa", "hey(99) alexa(99)"), d.decode(HEY_ALEXA))
-    }
-
-    @Test fun failedSwapKeepsTheOldDecoderAndTheOldWakeWords() {
-        val d = ready()
-        val old = model.live
-        model.failBuilds = true
-        d.updateWakeWords(listOf(ALEXA))
-
-        assertFalse(old.closed)
-        assertEquals(listOf(old), model.decoders.toList())
-        assertNull(d.decode(HEY_ALEXA)) // the matcher still runs the old set, in step with the live grammar
-        assertEquals(wake("jarvis", "hey(97) jarvis(81)"), d.decode(HEY_JARVIS_CONFIDENT))
-        assertEquals(listOf("flushed final [hey(99) alexa(99)]"), diagnostics)
-        assertEquals(listOf(3, 3), old.fedTags())
-    }
-
-    @Test fun swapRejectedByTheModelFallsBackToOpenVocabulary() {
-        val d = ready()
-        model.rejectGrammar = true
-        d.updateWakeWords(listOf(ALEXA))
-
-        assertNull(model.live.grammar)
-        assertEquals(wake("alexa", "hey(99) alexa(99)"), d.decode(HEY_ALEXA))
-    }
-
     // ---- create / close -----------------------------------------------------------------------------
 
     @Test fun failedFirstBuildIsNullAndClosesTheModel() {
@@ -305,7 +246,7 @@ class WakeDecoderTest {
         assertEquals(1, model.closeCount)
     }
 
-    private fun wake(wakeId: String, transcript: String) = WakeEvent(wakeId, transcript)
+    private fun wake(transcript: String) = WakeEvent(transcript)
 
     private fun warmUp() = List(WakeDecoder.WARMUP_SILENCE_FRAMES) { "silence" }
 
@@ -314,10 +255,5 @@ class WakeDecoderTest {
         const val FORCE = 60_000L
         const val IDLE_RESET = "idle reset (bounding Vosk lattice)"
         const val FORCED_RESET = "idle reset forced mid-decode (bounding Vosk lattice)"
-
-        val JARVIS_LENIENT = WakeWord.fromPhrase("hey jarvis", id = "jarvis", minConf = WakeMatcher.BASELINE_CONF)!!
-        val COMPUTER = WakeWord.fromPhrase("computer", minConf = WakeMatcher.BASELINE_CONF)!!
-
-        const val HEY_ALEXA = """{"result":[{"conf":0.99,"word":"hey"},{"conf":0.99,"word":"alexa"}]}"""
     }
 }

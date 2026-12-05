@@ -31,15 +31,14 @@ import java.util.concurrent.TimeUnit
  * already posted), and [start] and [pause] are logged no-ops. Its waits are bounded, and it is safe from any thread,
  * including from inside the wake callback; see [close].
  *
- * **Mic-slot handoff & phone calls are NOT handled here** — the consumer drives [pause]/[start] for handoff
- * and call stand-down. [pause] yields the slot; [start] reacquires it, running [WakeMicConfig.beforeMicAcquire]
+ * **Mic-slot handoff & phone calls are NOT handled here** — the consumer drives [pause]/[start] for handing the mic
+ * to a conversation and for call stand-down. [pause] yields the slot; [start] reacquires it, running [WakeMicConfig.beforeMicAcquire]
  * first.
  *
  * Caller must hold RECORD_AUDIO. Consumer callback threading is documented on [WakeMicConfig].
  *
  * The capture lifecycle (capture requests, serialized wake detector calls, the closed state, the bounded close) lives
- * in [PcmCapture], whose `onClosed` closes the wake detector; the current wake words live in the wake detector, which
- * takes a hot swap from any thread ([updateWakeWords] only forwards it). This class keeps the closed check on delivery,
+ * in [PcmCapture], whose `onClosed` closes the wake detector. This class keeps the closed check on delivery,
  * the wake log line, and the routing and posting of the wake detector's callbacks.
  *
  * **The wake detector's calls** follow the threading contract on [WakeDetector]. Its readiness and unavailability
@@ -98,7 +97,6 @@ class WakeMicEngine internal constructor(
     // Last among the fields its callbacks read: the wake detector may report unavailable while it is being created.
     private val detector: WakeDetector = WakeDetector(
         newLoader(config.model),
-        config.wakeWords,
         onReady = {
             config.log("wake detector ready")
             deliverOnMain { config.onReady() }
@@ -118,9 +116,9 @@ class WakeMicEngine internal constructor(
      * close() waits for (or gives up on, as already begun).
      */
     private fun deliver(event: WakeEvent) {
-        config.log("wake detected → ${event.wakeId} [${event.transcript}]")
+        config.log("wake detected [${event.transcript}]")
         if (capture.isClosed) {
-            config.log("wake dropped (closed) → ${event.wakeId} [${event.transcript}]")
+            config.log("wake dropped (closed) [${event.transcript}]")
             return
         }
         config.onWake(event)
@@ -138,12 +136,6 @@ class WakeMicEngine internal constructor(
         if (!capture.isClosed) config.beforeMicAcquire()
         capture.start(listener)
     }
-
-    /**
-     * Hot-swap wake words without restarting capture, from any thread. Forwarded to the wake detector, which owns the
-     * current wake words and rebuilds its grammar on the model it has before the next frame it decodes.
-     */
-    fun updateWakeWords(words: List<WakeWord>) = detector.updateWakeWords(words)
 
     /**
      * Ends the capture request and yields the mic slot. Reports no capture loss, and cancels one already posted but
