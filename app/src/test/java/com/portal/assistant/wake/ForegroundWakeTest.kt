@@ -10,9 +10,10 @@ import java.util.ArrayDeque
 import java.util.concurrent.Executor
 
 /**
- * JVM tests for [ForegroundWake]'s rules — when it arms, downloads, retries and gives up — driven only through its
- * five calls and two callbacks, with a scripted [FakeWakeModelStore], a recording [FakeDetector] and hand-stepped
- * `io` and `main` executors (the test picks when the download runs and when its result lands).
+ * JVM tests for [ForegroundWake]'s rules — when it arms, pauses, asks for the PiP anchor, downloads, retries and gives
+ * up — driven only through its calls and callbacks, with a scripted [FakeWakeModelStore], a recording [FakeDetector],
+ * a counted anchor port and hand-stepped `io` and `main` executors (the test picks when the download runs and when its
+ * result lands).
  */
 class ForegroundWakeTest {
 
@@ -26,6 +27,7 @@ class ForegroundWakeTest {
     private val events = mutableListOf<String>() // detector pauses and wakes, in order
     private var micPermitted = true
     private var online = true
+    private var pins = 0 // times foreground wake asked for the PiP anchor
 
     private fun foregroundWake() = ForegroundWake(
         micPermitted = { micPermitted },
@@ -40,6 +42,7 @@ class ForegroundWakeTest {
             events += "onWake($wakeId)"
         },
         onSetup = { setups += it },
+        pinAnchor = { pins++ },
     )
 
     /** The one detector built so far. */
@@ -54,6 +57,93 @@ class ForegroundWakeTest {
 
         assertEquals(1, detector.starts)
         assertEquals(0, model.installs)
+    }
+
+    @Test fun aGen1ArmsWhileTheAnchorIsVisibleAndTheMainScreenIsNot() {
+        model.installed = true
+        val wake = foregroundWake()
+
+        wake.anchorVisibilityChanged(visible = true)
+
+        assertEquals(1, detector.starts)
+    }
+
+    @Test fun losingTheAnchorPausesWhenTheMainScreenIsNotInFront() {
+        model.installed = true
+        val wake = foregroundWake()
+        wake.anchorVisibilityChanged(visible = true)
+
+        wake.anchorVisibilityChanged(visible = false)
+
+        assertEquals(1, detector.pauses)
+        assertFalse(detector.closed) // the model stays loaded
+    }
+
+    @Test fun losingTheAnchorKeepsListeningWhileTheMainScreenIsInFront() {
+        model.installed = true
+        val wake = foregroundWake()
+        wake.anchorVisibilityChanged(visible = true)
+        wake.foregrounded()
+
+        wake.anchorVisibilityChanged(visible = false)
+        assertEquals(0, detector.pauses)
+
+        wake.backgrounded() // and leaving the main screen with no anchor does pause
+        assertEquals(1, detector.pauses)
+    }
+
+    @Test fun leavingTheMainScreenKeepsListeningWhileTheAnchorIsVisible() {
+        model.installed = true
+        val wake = foregroundWake()
+        wake.foregrounded()
+        wake.anchorVisibilityChanged(visible = true) // already listening: not restarted
+
+        wake.backgrounded()
+
+        assertEquals(0, detector.pauses)
+        assertEquals(1, detector.starts)
+    }
+
+    @Test fun standbyAsksForTheAnchorWhenItIsNotVisible() {
+        val wake = foregroundWake()
+
+        wake.standby()
+
+        assertEquals(1, pins)
+    }
+
+    @Test fun standbyDoesNotAskForTheAnchorWhileItIsVisible() {
+        val wake = foregroundWake()
+        wake.anchorVisibilityChanged(visible = true)
+
+        wake.standby()
+
+        assertEquals(0, pins)
+    }
+
+    @Test fun standbyAfterCloseAsksForNothing() {
+        val wake = foregroundWake()
+        wake.close()
+
+        wake.standby()
+
+        assertEquals(0, pins)
+    }
+
+    @Test fun aConversationUnderTheAnchorPausesAndReArmsAtItsEndOnlyIfTheAnchorIsStillVisible() {
+        model.installed = true
+        val wake = foregroundWake()
+        wake.anchorVisibilityChanged(visible = true)
+
+        wake.conversationStarting()
+        assertEquals(1, detector.pauses)
+        wake.conversationEnded()
+        assertEquals(2, detector.starts)
+
+        wake.conversationStarting()
+        wake.anchorVisibilityChanged(visible = false) // lost mid-conversation
+        wake.conversationEnded()
+        assertEquals(2, detector.starts)
     }
 
     @Test fun withoutTheMicNothingArmsUntilTheFirstConversationEndsWithItGranted() {

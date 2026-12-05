@@ -85,6 +85,7 @@ class AssistantService : Service() {
             later = { delayMs, task -> mainHandler.postDelayed(task, delayMs) },
             onWake = { wakeId -> conversationHost.start(Trigger.WakeWord(wakeId)) },
             onSetup = WakeSetupStatus::set,
+            pinAnchor = {},
         )
         conversationHost = ConversationHost(
             buildConversation = ::buildConversation,
