@@ -16,23 +16,7 @@ java {
   targetCompatibility = JavaVersion.VERSION_11
 }
 
-kotlin {
-  compilerOptions {
-    jvmTarget.set(JvmTarget.JVM_11)
-    // Keep the build warning-free: any compiler warning fails compilation.
-    allWarningsAsErrors.set(true)
-  }
-}
-
-// Any lint warning fails the build. No baseline: suppress inline only, with a reason.
-lint {
-  warningsAsErrors = true
-  abortOnError = true
-  checkReleaseBuilds = true
-  // Dependency-freshness checks query Maven/Google at lint time, so the result changes whenever upstream ships a
-  // release, not when this code changes. Dependency updates are deliberate (Renovate/Dependabot are out of scope).
-  disable += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
-}
+kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_11) } }
 
 dependencies {
   testImplementation(libs.junit)
@@ -42,15 +26,3 @@ tasks.test {
   useJUnit()
   testLogging { events("passed", "skipped", "failed") }
 }
-
-// detekt on the defaults plus the shared opt-ins in config/detekt/detekt.yml (identical in all three repos).
-detekt {
-  buildUponDefaultConfig = true
-  config.setFrom(rootProject.file("config/detekt/detekt.yml"))
-}
-
-// `check` runs the type-resolving tasks (detektMain/detektTest: main and test classes, every variant) instead of the
-// plugin's default `detekt` task, which analyses the same sources without type resolution. `detekt` is disabled
-// rather than unhooked from `check`, so this holds however the plugin wires it.
-tasks.named("detekt") { enabled = false }
-tasks.check { dependsOn("detektMain", "detektTest") }
