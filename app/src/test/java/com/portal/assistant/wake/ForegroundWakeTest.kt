@@ -24,12 +24,15 @@ class ForegroundWakeTest {
     private val detectors = mutableListOf<FakeDetector>()
     private var wakes = 0
     private val setups = mutableListOf<ModelSetup>()
+    private val handsFree = mutableListOf<HandsFreeStatus>() // each change of the hands-free status, in order
     private val events = mutableListOf<String>() // detector pauses and wakes, in order
     private var micPermitted = true
     private var online = true
     private var pins = 0 // times foreground wake asked for the PiP anchor
+    private var unpins = 0 // times it asked for the anchor to go
 
     private fun foregroundWake() = ForegroundWake(
+        handsFree = true, // the Settings default
         micPermitted = { micPermitted },
         online = { online },
         model = model,
@@ -42,7 +45,9 @@ class ForegroundWakeTest {
             events += "onWake"
         },
         onSetup = { setups += it },
+        onHandsFree = { handsFree += it },
         pinAnchor = { pins++ },
+        unpinAnchor = { unpins++ },
     )
 
     /** The one detector built so far. */
@@ -128,6 +133,199 @@ class ForegroundWakeTest {
         wake.standby()
 
         assertEquals(0, pins)
+    }
+
+    @Test fun losingTheAnchorAsksForItAgainAfterTheDelay() {
+        val wake = foregroundWake()
+        wake.anchorVisibilityChanged(visible = true)
+
+        wake.anchorVisibilityChanged(visible = false) // dismissed, or another app's PiP took its place
+        assertEquals(0, pins) // not instantly: that would fight the user's dismiss
+        assertEquals(listOf(5_000L), later.delays)
+
+        later.runAll()
+        assertEquals(1, pins)
+    }
+
+    @Test fun repeatedLossesBackOffUpToTheCap() {
+        val wake = foregroundWake()
+
+        repeat(9) {
+            wake.anchorVisibilityChanged(visible = true) // pinned (again)
+            wake.anchorVisibilityChanged(visible = false) // and dismissed again
+            later.runAll()
+        }
+
+        assertEquals(
+            listOf(5_000L, 10_000L, 20_000L, 40_000L, 80_000L, 160_000L, 300_000L, 300_000L, 300_000L),
+            later.delays,
+        )
+        assertEquals(9, pins) // backing off, never giving up
+    }
+
+    @Test fun onlyTheLatestRePinCounts() {
+        val wake = foregroundWake()
+        wake.anchorVisibilityChanged(visible = true)
+        wake.anchorVisibilityChanged(visible = false) // re-pin due in 5 s
+        wake.standby() // pinned sooner by other means
+        wake.anchorVisibilityChanged(visible = true)
+        wake.anchorVisibilityChanged(visible = false) // and lost again: re-pin due in 10 s
+        val pinsBefore = pins
+
+        later.runNext() // the first, now stale, 5 s re-pin
+
+        assertEquals(pinsBefore, pins) // it doesn't undercut the backoff
+        later.runNext()
+        assertEquals(pinsBefore + 1, pins)
+    }
+
+    @Test fun comingBackToTheMainScreenStartsTheBackoffAfresh() {
+        val wake = foregroundWake()
+        repeat(3) {
+            wake.anchorVisibilityChanged(visible = true)
+            wake.anchorVisibilityChanged(visible = false)
+            later.runAll()
+        }
+        later.delays.clear()
+
+        wake.foregrounded()
+        wake.backgrounded()
+        wake.anchorVisibilityChanged(visible = true)
+        wake.anchorVisibilityChanged(visible = false)
+
+        assertEquals(listOf(5_000L), later.delays)
+    }
+
+    @Test fun aRePinBackingOffShowsHandsFreeUnavailableUntilTheAnchorComesBack() {
+        val wake = foregroundWake()
+        wake.anchorVisibilityChanged(visible = true)
+        wake.anchorVisibilityChanged(visible = false)
+        later.runAll()
+        wake.anchorVisibilityChanged(visible = true)
+        assertTrue(handsFree.isEmpty()) // one loss put right after the delay is a blip, not deaf
+
+        wake.anchorVisibilityChanged(visible = false) // lost again: the re-pin backs off
+        assertEquals(listOf(HandsFreeStatus.Unavailable(DeafReason.ANCHOR_LOST)), handsFree)
+
+        later.runAll()
+        wake.anchorVisibilityChanged(visible = true)
+        assertEquals(HandsFreeStatus.Ok, handsFree.last())
+    }
+
+    @Test fun handsFreeTurnedOffIsNotDeaf() {
+        val wake = foregroundWake()
+        repeat(2) {
+            wake.anchorVisibilityChanged(visible = true)
+            wake.anchorVisibilityChanged(visible = false)
+        }
+        assertEquals(HandsFreeStatus.Unavailable(DeafReason.ANCHOR_LOST), handsFree.last())
+
+        wake.handsFreeChanged(enabled = false)
+
+        assertEquals(HandsFreeStatus.Ok, handsFree.last())
+    }
+
+    @Test fun aRePinDueAfterCloseAsksForNothing() {
+        val wake = foregroundWake()
+        wake.anchorVisibilityChanged(visible = true)
+        wake.anchorVisibilityChanged(visible = false)
+
+        wake.close()
+        later.runAll()
+
+        assertEquals(0, pins)
+    }
+
+    @Test fun handsFreeOffReleasesTheMicRemovesTheAnchorAndStopsAskingForIt() {
+        model.installed = true
+        val wake = foregroundWake()
+        wake.anchorVisibilityChanged(visible = true)
+
+        wake.handsFreeChanged(enabled = false)
+        assertEquals(1, detector.pauses)
+        assertEquals(1, unpins)
+
+        wake.anchorVisibilityChanged(visible = false) // the anchor going away, as asked
+        wake.standby()
+        later.runAll()
+        assertEquals(0, pins)
+        assertTrue(later.delays.isEmpty())
+
+        wake.foregrounded() // not even on the main screen: hands-free off means no wake word at all
+        assertEquals(1, detector.starts)
+    }
+
+    @Test fun anAnchorThatShowsUpAfterHandsFreeWentOffIsRemoved() {
+        model.installed = true
+        val wake = foregroundWake()
+        wake.standby()
+        wake.handsFreeChanged(enabled = false) // before the anchor it asked for has shown
+
+        wake.anchorVisibilityChanged(visible = true)
+
+        assertEquals(1, unpins)
+        assertTrue(detectors.isEmpty())
+    }
+
+    @Test fun handsFreeOnAgainAsksForTheAnchorAndListens() {
+        model.installed = true
+        val wake = foregroundWake()
+        wake.handsFreeChanged(enabled = false)
+
+        wake.handsFreeChanged(enabled = true)
+        assertEquals(1, pins)
+
+        wake.anchorVisibilityChanged(visible = true)
+        assertEquals(1, detector.starts)
+    }
+
+    @Test fun anAnchorLostOverTheMainScreenIsAskedForWhenTheUserLeavesIt() {
+        val wake = foregroundWake()
+        wake.anchorVisibilityChanged(visible = true)
+        wake.foregrounded() // expanding the anchor opens the main screen and finishes the anchor
+        wake.anchorVisibilityChanged(visible = false)
+        later.runAll()
+        assertEquals(0, pins) // pinning over the main screen would push it behind the anchor's task
+
+        wake.backgrounded()
+
+        assertEquals(1, pins) // at once: the user just left, so this isn't fighting a dismiss
+    }
+
+    @Test fun aRePinDueWhileTheMainScreenIsInFrontWaitsForTheUserToLeaveIt() {
+        val wake = foregroundWake()
+        wake.anchorVisibilityChanged(visible = true)
+        wake.anchorVisibilityChanged(visible = false)
+        wake.foregrounded()
+
+        later.runAll()
+        assertEquals(0, pins)
+
+        wake.backgrounded()
+        assertEquals(1, pins)
+    }
+
+    @Test fun leavingTheMainScreenDoesNotAskAgainForAnAnchorAlreadyOnItsWay() {
+        val wake = foregroundWake()
+        wake.standby() // app start: the anchor's task briefly covers the main screen while it enters PiP
+        wake.foregrounded()
+
+        wake.backgrounded()
+        assertEquals(1, pins) // a second start while it's entering PiP could expand it
+
+        wake.anchorVisibilityChanged(visible = true)
+        wake.anchorVisibilityChanged(visible = false) // once it has shown, a later loss asks again
+        later.runAll()
+        assertEquals(2, pins)
+    }
+
+    @Test fun standbyAsksAgainEvenIfAnEarlierAskNeverShowedTheAnchor() {
+        val wake = foregroundWake()
+        wake.standby() // e.g. the start was blocked: nothing ever reports the anchor
+
+        wake.standby() // boot, the installer's kick or opening the app is the way back
+
+        assertEquals(2, pins)
     }
 
     @Test fun aConversationUnderTheAnchorPausesAndReArmsAtItsEndOnlyIfTheAnchorIsStillVisible() {
@@ -428,6 +626,40 @@ class ForegroundWakeTest {
         assertEquals(4, detector.starts)
     }
 
+    @Test fun aSilencedCaptureTheRetryCantRecoverShowsHandsFreeUnavailableUntilTheNextArm() {
+        model.installed = true
+        val wake = foregroundWake()
+        wake.anchorVisibilityChanged(visible = true) // counts as foreground, yet the Portal silences the mic
+
+        detector.loses(CaptureLoss.Silenced("digital silence for 2000ms"))
+        main.runAll()
+        later.runAll()
+        assertEquals(2, detector.starts) // the capture drop retry first
+        assertTrue(handsFree.isEmpty())
+
+        detector.loses(CaptureLoss.Silenced("digital silence for 2000ms")) // the retry was silenced too
+        main.runAll()
+        assertEquals(listOf(HandsFreeStatus.Unavailable(DeafReason.MIC_SILENCED)), handsFree)
+
+        wake.conversationStarting()
+        wake.conversationEnded() // the next arm tries the mic afresh
+        assertEquals(HandsFreeStatus.Ok, handsFree.last())
+    }
+
+    @Test fun aDroppedCaptureTheRetryCantRecoverIsNotReportedAsDeaf() {
+        model.installed = true
+        val wake = foregroundWake()
+        wake.foregrounded()
+
+        repeat(2) {
+            detector.loses(CaptureLoss.Dropped("device died"))
+            main.runAll()
+            later.runAll()
+        }
+
+        assertTrue(handsFree.isEmpty()) // a device fault, not the Portal's policy: the next arm retries it
+    }
+
     @Test fun aRetryDueAfterTheMicWasReleasedStartsNothing() {
         model.installed = true
         val wake = foregroundWake()
@@ -525,6 +757,8 @@ class ForegroundWakeTest {
         fun runAll() {
             while (queue.isNotEmpty()) queue.removeFirst().run()
         }
+
+        fun runNext() = queue.removeFirst().run()
     }
 
     /** Runs a task only when the test says so. */

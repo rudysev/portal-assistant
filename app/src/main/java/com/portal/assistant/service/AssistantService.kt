@@ -71,6 +71,7 @@ class AssistantService : Service() {
         LocationProvider.refreshIfStale(applicationContext)
         val mainHandler = Handler(Looper.getMainLooper())
         foregroundWake = ForegroundWake(
+            handsFree = AppPrefs.handsFreeEnabled(applicationContext),
             micPermitted = {
                 checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             },
@@ -87,7 +88,9 @@ class AssistantService : Service() {
             later = { delayMs, task -> mainHandler.postDelayed(task, delayMs) },
             onWake = { conversationHost.start(Trigger.WakeWord) },
             onSetup = WakeSetupStatus::set,
+            onHandsFree = WakeSetupStatus::set,
             pinAnchor = { PipAnchorActivity.pin(applicationContext) },
+            unpinAnchor = PipAnchorActivity::unpin,
         )
         conversationHost = ConversationHost(
             buildConversation = ::buildConversation,
@@ -120,6 +123,8 @@ class AssistantService : Service() {
             ACTION_ANCHOR_SHOWN -> foregroundWake.anchorVisibilityChanged(visible = true)
 
             ACTION_ANCHOR_HIDDEN -> foregroundWake.anchorVisibilityChanged(visible = false)
+
+            ACTION_HANDS_FREE -> foregroundWake.handsFreeChanged(AppPrefs.handsFreeEnabled(applicationContext))
 
             else -> { // boot / install / app start / sticky restart
                 DebugLog.log("AssistantService standby (resident, warm)")
@@ -212,6 +217,7 @@ class AssistantService : Service() {
         const val ACTION_BACKGROUND = "com.portal.assistant.action.BACKGROUND"
         const val ACTION_ANCHOR_SHOWN = "com.portal.assistant.action.ANCHOR_SHOWN"
         const val ACTION_ANCHOR_HIDDEN = "com.portal.assistant.action.ANCHOR_HIDDEN"
+        const val ACTION_HANDS_FREE = "com.portal.assistant.action.HANDS_FREE"
 
         private const val CHANNEL_ID = "assistant_listening"
         private const val NOTIFICATION_ID = 1001
@@ -249,6 +255,14 @@ class AssistantService : Service() {
                 context,
                 Intent(context, AssistantService::class.java)
                     .setAction(if (visible) ACTION_ANCHOR_SHOWN else ACTION_ANCHOR_HIDDEN),
+            )
+        }
+
+        /** The hands-free setting changed (already saved in [AppPrefs]): Foreground wake reads it now. */
+        fun onHandsFreeChanged(context: Context) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, AssistantService::class.java).setAction(ACTION_HANDS_FREE),
             )
         }
 

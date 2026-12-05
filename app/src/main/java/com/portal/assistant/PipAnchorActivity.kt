@@ -21,6 +21,7 @@ import com.portal.assistant.service.AssistantService
 import com.portal.assistant.ui.Orb
 import com.portal.assistant.ui.theme.AssistantTheme
 import com.portal.commons.DebugLog
+import java.lang.ref.WeakReference
 
 /**
  * The **PiP anchor**: a small picture-in-picture window that keeps Jarvis counted as foreground by the Portal's audio
@@ -43,6 +44,7 @@ class PipAnchorActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        current = WeakReference(this)
         setContent {
             AssistantTheme {
                 Box(
@@ -70,9 +72,15 @@ class PipAnchorActivity : ComponentActivity() {
         AssistantService.onAnchorVisibility(this, visible = false)
     }
 
+    override fun onDestroy() {
+        super.onDestroy()
+        if (current?.get() === this) current = null
+    }
+
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        if (isInPictureInPictureMode) return
+        // Finishing (unpinned, or already decided below) is neither an expand nor a dismiss.
+        if (isInPictureInPictureMode || isFinishing) return
         // Leaving PiP: still started means the user expanded it (open the main screen in its own task); already
         // stopped means it was closed from the PiP menu. Either way the anchor goes, and Foreground wake hears it.
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
@@ -98,6 +106,19 @@ class PipAnchorActivity : ComponentActivity() {
         // 16:9 — the Portal's own screen shape, which gets the system's default (smallest) PiP size.
         private const val ASPECT_WIDTH = 16
         private const val ASPECT_HEIGHT = 9
+
+        // The live anchor, for [unpin]. Weak so a finished anchor is never kept; main thread only.
+        private var current: WeakReference<PipAnchorActivity>? = null
+
+        /**
+         * Remove the anchor (hands-free turned off): finish it if it's there. Its `onStop` reports it hidden, as a
+         * dismiss would. Main thread only.
+         */
+        fun unpin() {
+            val anchor = current?.get() ?: return
+            DebugLog.log("PiP anchor unpinned (hands-free off)")
+            anchor.finish()
+        }
 
         /** Pin the anchor: start it in its own task; it enters PiP itself. Call only while it isn't visible. */
         fun pin(context: Context) {
