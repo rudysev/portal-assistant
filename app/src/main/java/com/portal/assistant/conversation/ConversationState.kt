@@ -10,7 +10,7 @@ package com.portal.assistant.conversation
  *
  * Phases: [Phase.CONNECTING] (opening the socket) → [Phase.LISTENING] (mic streaming to the model) →
  * [Phase.SPEAKING] (model's audio playing, mic muted = half-duplex) → back to LISTENING for a follow-up
- * or [Phase.ENDED] (release the mic; portal-wake reclaims by detection). ENDED is terminal.
+ * or [Phase.ENDED] (release the mic; wake re-arms). ENDED is terminal.
  *
  * **Race-free turn end.** A turn is over only when BOTH the server said `turnComplete` AND the player
  * has drained AND all tool calls have received responses ([ConversationState.turnComplete] &&

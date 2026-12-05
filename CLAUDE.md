@@ -56,19 +56,18 @@ Pure reducer + thin I/O shell. Logic lives in pure, JVM-unit-tested classes; And
 - **Stall is arm-on-drain**, decided only by `stallDecision` (`StallDecision.kt`): arms when nothing plays and no
   tools run; cancels while audio flows. Audio is queued ahead of realtime, so keep the stall off transcript/
   generating events and off time-since-last-received-chunk — both cut long answers mid-sentence.
-- **Wake by device**: gen1 = portal-wake hands off via `ACTION_WAKE`. gen2 = our own Vosk detector
-  (`wake/ForegroundWake`), **foreground-only** (Android 10 silences a background mic). Vosk model downloads at
-  runtime, not bundled.
-- **No "done" signal**: portal-wake reclaims by detecting we stopped recording. Hold the mic only while live; keep
-  `AudioRecord` open across turns (muted while SPEAKING).
+- **Wake is our own, on every Portal**: "hey jarvis" (fixed) comes only from our Vosk detector
+  (`wake/ForegroundWake`), **foreground-only** (current firmware on gen1 and gen2 silences a background mic). No
+  portal-wake hand-off, no wake-word discovery. Vosk model downloads at runtime, not bundled.
+- **One mic slot**: Foreground wake pauses its detector before a conversation opens the mic and re-arms at its end.
+  A conversation holds the mic only while live; keep `AudioRecord` open across turns (muted while SPEAKING).
 - **Background trigger = orange bar only** (`RecordingOverlay`); the Activity opens only when the user opens it.
 - **Orange bar only while LISTENING.**
 - **Mic**: `VOICE_RECOGNITION`, 16 kHz mono, no effects. Audio contract: 16 kHz in / 24 kHz out PCM.
 - **Gain only the conversation stream** (`PcmGain`), never wake capture (processing there could hide a *silenced* capture loss).
 - **Settings**: opening settings (backend, model, speaker, tone, location) are read once per conversation; a tool
   reads its own setting when it runs.
-- **Contracts**: inbound wake strings (`com.portal.wake.action.WAKE` / `…extra.ID`) are mirrored as literals in
-  `WakeHandoffReceiver`; `ToolContract` is local to this app. Neither is a shared dep.
+- **Contracts**: `ToolContract` is local to this app, not a shared dep. There is no inbound wake contract.
 - **API key is BYOD**: `BuildConfig.GEMINI_API_KEY` stays blank.
 - **Lint/detekt/ktlint**: warnings are errors, no baselines. Suppress inline only, with a reason comment. 120-col
   lines. TODO/FIXME/STOPSHIP comments fail detekt.
@@ -79,7 +78,7 @@ Pure reducer + thin I/O shell. Logic lives in pure, JVM-unit-tested classes; And
 
 ## Known limitations (don't "fix" by misdiagnosis)
 
-- A one-breath wake ("hey jarvis what's the weather") never starts a conversation: portal-wake gates on the
+- A one-breath wake ("hey jarvis what's the weather") never starts a conversation: the wake detector gates on the
   discrete phrase. Not server VAD, not the connect buffer.
 - Transcript markdown is stripped to plain text on purpose (word-sliceable for the paced reveal).
 - Two persistent notifications (ours + portal-wake) are the accepted cost of staying warm.

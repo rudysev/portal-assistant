@@ -5,12 +5,8 @@ import com.portal.commons.audio.WakeMatcher.RecWord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.io.File
 
-/**
- * The "hey jarvis" keyword floor this app declares: [VoskDetector.JARVIS_MIN_CONF] for its own detector (gen2), and
- * the same value as manifest meta-data for portal-wake (gen1), so both judge a decode alike.
- */
+/** The "hey jarvis" keyword floor of Jarvis's own detector: [VoskDetector.JARVIS_MIN_CONF]. */
 class JarvisWakeFloorTest {
 
     private fun rec(vararg w: Pair<String, Double>) = w.map { (word, conf) -> RecWord(word, conf) }
@@ -25,14 +21,5 @@ class JarvisWakeFloorTest {
 
     @Test fun aWakeAtTheFloorStillFires() {
         assertEquals("jarvis", match("hey" to 1.0, "jarvis" to 0.95))
-    }
-
-    @Test fun theManifestDeclaresTheSameFloorToPortalWake() {
-        // Unit tests run in the module directory. XML can't reference the constant, so the literal is pinned here.
-        val manifest = File("src/main/AndroidManifest.xml").readText()
-        val declared = checkNotNull(
-            Regex("""com\.portal\.wake\.min_confidence"\s+android:value="([0-9.]+)"""").find(manifest),
-        ) { "no com.portal.wake.min_confidence meta-data" }.groupValues[1]
-        assertEquals(VoskDetector.JARVIS_MIN_CONF, declared.toDouble(), 0.0)
     }
 }

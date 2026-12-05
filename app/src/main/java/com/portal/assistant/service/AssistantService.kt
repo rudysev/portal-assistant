@@ -8,7 +8,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -31,18 +30,18 @@ import com.portal.commons.DebugLog
 import java.io.File
 
 /**
- * Resident foreground service that (a) **stays warm** so the portal-wake hand-off doesn't pay a cold
- * process spawn, and (b) hosts one [AssistantEngine] conversation on demand.
+ * Resident foreground service that (a) **stays warm** so a wake doesn't pay a cold process spawn, (b) hosts
+ * Foreground wake, and (c) hosts one [AssistantEngine] conversation on demand.
  *
  * **Why resident.** Measurement showed the dominant "hey jarvis" → orange-bar latency was the *cold*
- * start of this process after the wake fired. A warm process makes the same hand-off far faster. So this
+ * start of this process after the wake fired. A warm process starts the conversation far faster. So this
  * service is started at boot ([AssistantBootReceiver]) and after each conversation it returns to
  * **standby** (mic released, no bar) instead of `stopSelf` —
  * keeping the JVM/classes resident for the next wake. [START_STICKY] re-warms it if the system kills it.
  *
  * **Mic discipline is unchanged.** Standby holds NO mic and shows NO bar; the mic is acquired only while a
- * conversation is live (the engine owns it) and released the instant the conversation ends, so portal-wake
- * reclaims by *detecting* it's free (no done-signal). The orange bar is up only during LISTENING.
+ * conversation is live (the engine owns it) and released the instant the conversation ends, so Foreground wake
+ * can re-arm. The orange bar is up only during LISTENING.
  */
 class AssistantService : Service() {
 
@@ -50,7 +49,7 @@ class AssistantService : Service() {
     // the conversation and shows the notification; the host owns the rules (see ConversationHostTest).
     private lateinit var conversationHost: ConversationHost
 
-    // Foreground wake: gen2 "hey jarvis" while the app is on screen (gen1 is portal-wake's). This service only forwards
+    // Foreground wake: "hey jarvis" while the app is on screen, on every Portal. This service only forwards
     // what happened; the module owns the detector, the model download and the retry rules.
     private lateinit var foregroundWake: ForegroundWake
 
@@ -70,7 +69,6 @@ class AssistantService : Service() {
         LocationProvider.refreshIfStale(applicationContext)
         val mainHandler = Handler(Looper.getMainLooper())
         foregroundWake = ForegroundWake(
-            supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
             micPermitted = {
                 checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             },
@@ -134,8 +132,8 @@ class AssistantService : Service() {
     /**
      * One conversation for the host, built per trigger. Which backend + how it authenticates is resolved in one place
      * ([Backends.resolve]), read per conversation so a change in Settings → Backend applies on the next turn with no
-     * restart. A foreground tap opens the mic immediately; portal-wake yields by detecting our recording (no broadcast
-     * needed). On a wake trigger portal-wake has already paused for the handoff.
+     * restart. Foreground wake has already paused its detector (the host's conversationStarting) before the
+     * conversation opens the mic.
      */
     private fun buildConversation(onEnded: () -> Unit): Conversation {
         val backendChoice = Backends.resolve(applicationContext)

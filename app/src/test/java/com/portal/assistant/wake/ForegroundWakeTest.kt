@@ -27,8 +27,7 @@ class ForegroundWakeTest {
     private var micPermitted = true
     private var online = true
 
-    private fun foregroundWake(supported: Boolean = true) = ForegroundWake(
-        supported = supported,
+    private fun foregroundWake() = ForegroundWake(
         micPermitted = { micPermitted },
         online = { online },
         model = model,
@@ -46,19 +45,15 @@ class ForegroundWakeTest {
     /** The one detector built so far. */
     private val detector get() = detectors.single()
 
-    @Test fun anUnsupportedDeviceNeverBuildsADetectorOrDownloads() {
-        val wake = foregroundWake(supported = false)
-        wake.foregrounded()
-        wake.conversationStarting()
-        wake.conversationEnded()
-        wake.backgrounded()
-        wake.foregrounded()
-        wake.close()
+    @Test fun aGen1ArmsWhileTheMainScreenIsResumed() {
+        // No device gate: a gen1 (API 28) arms its own detector exactly like a gen2, nothing hands off to portal-wake.
+        model.installed = true
+        val wake = foregroundWake()
 
-        assertTrue(detectors.isEmpty())
+        wake.foregrounded()
+
+        assertEquals(1, detector.starts)
         assertEquals(0, model.installs)
-        assertTrue(io.isEmpty())
-        assertTrue(setups.isEmpty())
     }
 
     @Test fun withoutTheMicNothingArmsUntilTheFirstConversationEndsWithItGranted() {

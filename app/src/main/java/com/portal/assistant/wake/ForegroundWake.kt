@@ -7,12 +7,12 @@ import java.io.File
 import java.util.concurrent.Executor
 
 /**
- * **Foreground wake**: Jarvis listening for "hey jarvis" itself — gen2 only (Android 10 silences a background mic,
- * so portal-wake can't hand off there) and only while the app is on screen. Owns the whole lifecycle: the
+ * **Foreground wake**: Jarvis listening for "hey jarvis" itself, on every Portal, only while the app is on screen
+ * (Android silences a background app's mic, on gen2 and on current gen1 firmware alike). Owns the whole lifecycle: the
  * [Detector], the one-time [WakeModelStore] download, the setup status and the retry/give-up rules. The host only tells
  * it what happened (the five calls) and gets a wake back through [onWake].
  *
- * It may arm only when [supported], not given up, on screen, not in a conversation and the mic is permitted. Arming
+ * It may arm only when not given up, on screen, not in a conversation and the mic is permitted. Arming
  * downloads the model first if it isn't installed (once at a time, skipped quietly offline); the detector is built on
  * the first arm and kept, paused not closed, between arms so re-arming is instant. Giving up — after
  * [MAX_MODEL_DOWNLOAD_ATTEMPTS] failed downloads, or a model that still won't load after one fresh copy — lasts for
@@ -28,7 +28,6 @@ import java.util.concurrent.Executor
 // unit tests drive it without Android; both call sites pass them by name.
 @Suppress("LongParameterList")
 class ForegroundWake(
-    private val supported: Boolean,
     private val micPermitted: () -> Boolean,
     private val online: () -> Boolean,
     private val model: WakeModelStore,
@@ -59,14 +58,14 @@ class ForegroundWake(
             main.execute { if (!closed) dropRetry.lost(loss) { if (mayArm) startDetector() } }
     }
 
-    private val mayArm get() = supported && !closed && !gaveUp && onScreen && !inConversation
+    private val mayArm get() = !closed && !gaveUp && onScreen && !inConversation
 
     fun foregrounded() {
         onScreen = true
         armIfAllowed()
     }
 
-    /** Releases the mic (so portal-wake can reclaim it) but keeps the model loaded. */
+    /** Releases the mic (a background capture is silenced anyway) but keeps the model loaded. */
     fun backgrounded() {
         onScreen = false
         pauseDetector()
@@ -145,7 +144,7 @@ class ForegroundWake(
         armIfAllowed()
     }
 
-    /** The model isn't in the APK (dead weight on gen1): fetch it once, then arm if still allowed. */
+    /** The model isn't in the APK: fetch it once, then arm if still allowed. */
     private fun download() {
         if (downloading) return
         // Offline isn't a failed attempt: a later foreground with network still downloads.
@@ -154,7 +153,7 @@ class ForegroundWake(
             return
         }
         downloading = true
-        DebugLog.log("wake model missing → downloading (gen2 first-run)")
+        DebugLog.log("wake model missing → downloading (first run)")
         onSetup(ModelSetup.Downloading(0f))
         io.execute {
             val ok = model.install { progress -> main.execute { onSetup(ModelSetup.Downloading(progress)) } }

@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Capture the mic for a conversation turn. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -40,7 +39,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Resident service: stays warm for fast hand-off, holds the mic only during a conversation turn. -->
+        <!-- Resident service: stays warm for a fast wake, holds the mic only during a conversation turn. -->
         <service
             android:name=".service.AssistantService"
             android:exported="false"
@@ -56,24 +55,6 @@
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.portal.assistant.action.STANDBY" />
             </intent-filter>
-        </receiver>
-
-        <!-- portal-wake hand-off: discovered + triggered by portal-wake on "hey jarvis". The wake word is
-             declared as named meta-data (portal-wake's plugin contract). The lead "hey" lives in the phrase;
-             portal-wake derives keyword + lead from it. id is omitted (defaults to the keyword "jarvis").
-             The key strings are mirrored literals (XML can't reference portal-wake's WakeContract).
-             min_confidence mirrors VoskDetector.JARVIS_MIN_CONF (JarvisWakeFloorTest keeps them equal).
-             tools:ignore ExportedReceiver: the wake contract is open by design (any wake app may hand off, and
-             the apps aren't guaranteed to share a signing key), so a permission would break the plug-in model. -->
-        <receiver
-            android:name=".wake.WakeHandoffReceiver"
-            android:exported="true"
-            tools:ignore="ExportedReceiver">
-            <intent-filter>
-                <action android:name="com.portal.wake.action.WAKE" />
-            </intent-filter>
-            <meta-data android:name="com.portal.wake.phrase"         android:value="hey jarvis" />
-            <meta-data android:name="com.portal.wake.min_confidence" android:value="0.95" />
         </receiver>
 
         <!-- Fires when a portal.set_timer alarm elapses (explicit PendingIntent → no intent-filter).
