@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.portal.assistant.conversation.ConversationHub
 import com.portal.assistant.conversation.ListeningTone
 import com.portal.assistant.conversation.ListeningTonePlayer
+import com.portal.assistant.service.AssistantService
 import com.portal.assistant.system.AppPrefs
 import com.portal.assistant.ui.theme.Accent
 import com.portal.assistant.ui.theme.Radii
@@ -74,6 +75,31 @@ internal fun SoundsSection(subtle: Color) {
                 } else if (on) {
                     DebugLog.log("listening tone: preview skipped (conversation live)")
                 }
+            },
+            subtle = subtle,
+        )
+    }
+}
+
+/**
+ * The **Hands-free** section: one switch for hands-free "hey jarvis" ([AppPrefs.handsFreeEnabled], default on). The
+ * service applies it at once ([AssistantService.onHandsFreeChanged]): off releases the mic and removes the PiP
+ * anchor, on listens and pins it again when you leave Jarvis. Tapping the mic works either way.
+ */
+@Composable
+internal fun HandsFreeSection(subtle: Color) {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(AppPrefs.handsFreeEnabled(context)) }
+    Column {
+        SectionHeading("Hands-free", "Say “hey Jarvis” instead of tapping the mic.", subtle)
+        SettingsSwitchRow(
+            title = "Listen for “hey Jarvis”",
+            subtitle = "Keeps a small Jarvis window in the corner so the Portal lets it hear you",
+            checked = enabled,
+            onCheckedChange = { on ->
+                AppPrefs.setHandsFreeEnabled(context, on)
+                enabled = on
+                AssistantService.onHandsFreeChanged(context)
             },
             subtle = subtle,
         )
