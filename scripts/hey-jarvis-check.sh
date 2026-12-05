@@ -69,7 +69,8 @@ main() {
   local label="${1:-}" work since deadline status
   preflight
   work="$(mktemp -d)"
-  trap 'rm -rf "$work"' EXIT
+  # shellcheck disable=SC2064 # expand now: $work is local and gone by the time the EXIT trap runs
+  trap "rm -rf '$work'" EXIT
   echo "== hey jarvis check${label:+: $label} ($(date '+%Y-%m-%d %H:%M:%S'))"
   osascript -e 'set volume output volume 60'
   since="$(adb_ shell 'date +%s%3N' | tr -d '\r')"
