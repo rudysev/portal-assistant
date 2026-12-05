@@ -26,13 +26,15 @@ and running it you accept that:
 
 The software is provided "AS IS", without warranty of any kind. To the maximum
 extent permitted by law, the authors and contributors accept no liability for
-any damage, data loss, or other harm arising from its use.
+any damage, data loss, or other harm arising from its use. The capture and wake
+modules (`commons/`, `commons-android/`, from portal-commons) are provided under
+the [MIT License](licenses/portal-commons-MIT.txt).
 
 ## Privacy
 
-Portal-Assistant has no analytics and no accounts of its own. Audio is captured
-and forwarded **only while a conversation is active** (the orange bar is
-showing). Between turns and in standby, no audio leaves the device. Jarvis does
+Portal-Assistant has no analytics and no accounts of its own. Audio is forwarded
+**only while a conversation is active** (the orange bar is showing). Between
+turns and in standby, no audio leaves the device. Jarvis does
 not record or store your audio itself. Where that audio goes depends on
 **Settings → Backend**:
 
@@ -47,9 +49,11 @@ not record or store your audio itself. Where that audio goes depends on
   whatever that host provides.
 
 Device actions (timers, volume, brightness, etc.) always run on-device.
-Hands-free triggering is handled by a separate companion wake-word app, which
-detects the wake word **on-device** and hands off the microphone — see that
-app's own disclaimer for its privacy notes. The `DebugLog` helper writes a
+With hands-free on (**Settings → Hands-free**, on by default), Jarvis listens
+for "hey jarvis" itself, **on-device** (an offline Vosk model, downloaded once):
+that audio never leaves the Portal, and a small Jarvis window stays in the
+screen's corner so the Portal lets it hear. Turn hands-free off and the mic is
+used only while a conversation is active. The `DebugLog` helper writes a
 best-effort local log file (`files/debug.txt`) on the device only; no personal
 data is collected by the project.
 
