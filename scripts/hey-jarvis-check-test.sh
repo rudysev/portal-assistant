@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+#
+# Tests for hey-jarvis-check.sh's verdict (`judge`): which log lines count and when it passes. No device needed.
+# Usage: scripts/hey-jarvis-check-test.sh
+set -euo pipefail
+
+# shellcheck source=hey-jarvis-check.sh
+. "$(dirname "${BASH_SOURCE[0]}")/hey-jarvis-check.sh"
+
+FIX="$(mktemp -d)"
+trap 'rm -rf "$FIX"' EXIT
+FAILURES=0
+SPOKEN_AT=1796451200000   # the utterance, device epoch ms
+
+# Fixture writers: debug.txt lines, `logcat -v epoch` startInput lines, `dumpsys audio` recording events.
+debug_line() { echo "$1 $2" >> "$FIX/debug.txt"; }
+mic_open() { # epoch-seconds session silenced
+  printf '         %s   772  1330 V AudioPolicyManagerCustom: %s\n' "$1" \
+    "startInput(input:1438, session:$2, silenced:$3, concurrency:0)" >> "$FIX/logcat.txt"
+}
+rec_start() { # session package
+  echo "12-04 22:10:51:147 rec start uid:10500 session:$1 src:VOICE_RECOGNITION pack:$2" >> "$FIX/audio.txt"
+}
+reset() { : > "$FIX/debug.txt"; : > "$FIX/logcat.txt"; : > "$FIX/audio.txt"; }
+
+expect() { # name expected-status [text the output must contain]
+  local status=0
+  judge "$SPOKEN_AT" "$FIX/debug.txt" "$FIX/logcat.txt" "$FIX/audio.txt" > "$FIX/out.txt" || status=$?
+  if [ "$status" -eq "$2" ] && grep -qF -- "${3:-}" "$FIX/out.txt"; then echo "ok   $1"
+  else echo "FAIL $1 (exit $status, wanted $2)"; sed 's/^/     | /' "$FIX/out.txt"; FAILURES=$((FAILURES + 1)); fi
+}
+
+reset
+debug_line 1796451201000 "WAKE received (id=jarvis) → starting AssistantService"
+debug_line 1796451201005 "AssistantService START (trigger=wake:jarvis) → conversation"
+rec_start 1500 com.portal.assistant
+mic_open 1796451201.300 1500 0
+expect "passes when Jarvis starts on the wake and its mic opens unsilenced" 0
+expect "prints the wake line as evidence" 0 "1796451201000 WAKE received (id=jarvis)"
+expect "prints the mic open as evidence" 0 "session:1500, silenced:0"
+
+reset
+debug_line 1796451100000 "AssistantService START (trigger=wake:jarvis) → conversation"
+rec_start 1400 com.portal.assistant
+mic_open 1796451100.300 1400 0
+expect "fails on a pass left over from an earlier run" 1
+
+reset
+debug_line 1796451201005 "AssistantService START (trigger=wake:jarvis) → conversation"
+rec_start 1490 com.portal.wake
+rec_start 1500 com.portal.assistant
+mic_open 1796451200.500 1490 0
+mic_open 1796451201.300 1500 1
+expect "fails when Jarvis's mic opens silenced, whatever other apps got" 1
+expect "leaves other apps' mic opens out of the evidence" 1 "session:1500, silenced:1"
+
+reset
+rec_start 1490 com.portal.wake
+mic_open 1796451200.500 1490 1
+expect "fails when Jarvis never starts (wake not heard)" 1
+
+reset
+debug_line 1796451201005 "AssistantService START (trigger=tap) → conversation"
+rec_start 1500 com.portal.assistant
+mic_open 1796451201.300 1500 0
+expect "fails when the conversation came from a tap, not the wake" 1
+
+reset
+debug_line 1796451201005 "AssistantService START (trigger=wake:jarvis) → conversation"
+expect "fails when Jarvis starts but its mic never opens" 1
+
+# Preflight, through the command itself with a stand-in adb: it must stop before speaking.
+expect_preflight() { # name stub-body message
+  printf '#!/usr/bin/env bash\n%s\n' "$2" > "$FIX/adb"; chmod +x "$FIX/adb"
+  local status=0
+  ADB="$FIX/adb" "$(dirname "${BASH_SOURCE[0]}")/hey-jarvis-check.sh" > "$FIX/out.txt" 2>&1 || status=$?
+  if [ "$status" -ne 0 ] && grep -qF -- "$3" "$FIX/out.txt"; then echo "ok   $1"
+  else echo "FAIL $1 (exit $status)"; sed 's/^/     | /' "$FIX/out.txt"; FAILURES=$((FAILURES + 1)); fi
+}
+expect_preflight "fails clearly when no device is attached" 'echo "error: no devices/emulators found" >&2; exit 1' \
+  "No device attached"
+expect_preflight "fails clearly when Jarvis isn't installed" \
+  'case "$*" in get-state) echo device ;; *"pm list packages"*) echo package:com.portal.wake ;; esac' \
+  "com.portal.assistant is not installed"
+
+[ "$FAILURES" -eq 0 ] || { echo "$FAILURES test(s) failed"; exit 1; }
+echo "all passed"

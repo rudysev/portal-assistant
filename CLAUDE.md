@@ -27,6 +27,8 @@ end → ends at turn end). Deferred: better ASR, weather glance. Human docs: `RE
 ./setup.sh                # install, grant mic + overlay, prompt for API key; --key-only <KEY> non-interactive
 ./setup.sh --tavily-key-only <KEY>   # only (re)stage the optional Search key (Web search) on an installed app
 npx -y @meta-quest/hzdb adb shell "cat /sdcard/Android/data/com.portal.assistant/files/debug.txt"
+scripts/hey-jarvis-check.sh ["case"]  # device acceptance: Mac says "hey jarvis" at 60%; PASS = wake START + silenced:0
+scripts/hey-jarvis-check-test.sh      # its log-filtering tests (no device)
 ```
 
 A bare "warnings found and -Werror specified" is a Kotlin compiler warning: rerun with `--info` to see it.
