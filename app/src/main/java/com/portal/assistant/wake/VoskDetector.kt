@@ -3,7 +3,6 @@ package com.portal.assistant.wake
 import android.content.Context
 import com.portal.commons.audio.WakeMicConfig
 import com.portal.commons.audio.WakeMicEngine
-import com.portal.commons.audio.WakeModel
 import java.io.File
 
 /**
@@ -15,7 +14,7 @@ class VoskDetector(context: Context, modelDir: File, listener: Detector.Listener
     private val engine = WakeMicEngine(
         context = context,
         config = WakeMicConfig(
-            model = WakeModel.Unpacked(modelDir),
+            modelDir = modelDir,
             onUnavailable = { listener.onUnavailable() },
             onWake = { listener.onWake() },
             onCaptureLost = listener::onCaptureLost,

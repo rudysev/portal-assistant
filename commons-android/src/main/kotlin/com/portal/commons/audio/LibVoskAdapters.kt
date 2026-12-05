@@ -1,42 +1,17 @@
 package com.portal.commons.audio
 
-import android.content.Context
 import com.portal.commons.PcmCaptureFormat
 import org.vosk.Model
 import org.vosk.Recognizer
 import java.io.File
 
 /**
- * The libvosk [VoskModelLoader] for a [WakeModel]: [WakeModel.Bundled] = the bundled `assets/[MODEL_ASSET]`, unpacked
- * to filesDir (portal-wake); [WakeModel.Unpacked] = an already-unpacked model on disk, loaded directly — for a
- * consumer that **downloads** the model at runtime instead of shipping it in the APK (portal-assistant on
- * gen2). A dir that isn't a complete model fails, same as a missing asset.
+ * The libvosk [VoskModelLoader]: loads the model the app downloaded at runtime and unpacked into [dir], straight from
+ * disk on a background thread (the native load is heavy). A dir that isn't a complete model fails.
  */
-internal class LibVoskModelLoader(private val context: Context, private val model: WakeModel) : VoskModelLoader {
+internal class LibVoskModelLoader(private val dir: File) : VoskModelLoader {
 
     override fun load(onLoaded: (VoskModel) -> Unit, onFailed: () -> Unit) {
-        when (model) {
-            WakeModel.Bundled -> unpackFromAssets(onLoaded, onFailed)
-            is WakeModel.Unpacked -> loadFromDir(model.dir, onLoaded, onFailed)
-        }
-    }
-
-    /** Bundled-asset source (portal-wake): unpack `assets/[MODEL_ASSET]` into filesDir. */
-    private fun unpackFromAssets(onLoaded: (VoskModel) -> Unit, onFailed: () -> Unit) {
-        org.vosk.android.StorageService.unpack(
-            context,
-            MODEL_ASSET,
-            MODEL_TARGET,
-            { m -> onLoaded(LibVoskModel(m)) },
-            { onFailed() },
-        )
-    }
-
-    /**
-     * Downloaded-model source (portal-assistant on gen2): the model is already unpacked on disk, so load the
-     * [Model] straight from [dir] on a background thread (the native load is heavy).
-     */
-    private fun loadFromDir(dir: File, onLoaded: (VoskModel) -> Unit, onFailed: () -> Unit) {
         // A complete Vosk model has all of [MODEL_DIRS]; a partial dir (e.g. a truncated download) fails fast
         // here instead of after a slow native Model() load — defense in depth for any unpacked model.
         if (MODEL_DIRS.any { !File(dir, it).isDirectory }) {
@@ -52,10 +27,8 @@ internal class LibVoskModelLoader(private val context: Context, private val mode
         }.start()
     }
 
-    companion object {
-        const val MODEL_ASSET = "model-en-us" // assets/model-en-us/
-        const val MODEL_TARGET = "vosk-model" // unpacked into filesDir
-        private val MODEL_DIRS = listOf("am", "conf", "graph", "ivector") // every dir a complete Vosk model has
+    private companion object {
+        val MODEL_DIRS = listOf("am", "conf", "graph", "ivector") // every dir a complete Vosk model has
     }
 }
 

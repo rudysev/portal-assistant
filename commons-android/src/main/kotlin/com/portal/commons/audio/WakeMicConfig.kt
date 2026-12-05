@@ -1,9 +1,10 @@
 package com.portal.commons.audio
 
 import com.portal.commons.DebugLog
+import java.io.File
 
 /**
- * Configuration for [WakeMicEngine]: the [model] its one wake detector loads to listen for "hey jarvis".
+ * Configuration for [WakeMicEngine]: the [modelDir] its one wake detector loads to listen for "hey jarvis".
  *
  * **Threading contract** (consumer callbacks):
  * - [onWake] — **capture thread** (the engine's `wake-capture` thread). Invoked synchronously on a match so
@@ -16,7 +17,8 @@ import com.portal.commons.DebugLog
  * - [beforeMicAcquire] — **caller thread** of [WakeMicEngine.start], synchronously before the mic is opened.
  */
 data class WakeMicConfig(
-    val model: WakeModel,
+    /** The **wake model** (see `GLOSSARY.md`): a complete, already-unpacked Vosk model on disk. */
+    val modelDir: File,
     val wakeHandoffCooldownMs: Long = DEFAULT_WAKE_HANDOFF_COOLDOWN_MS,
     val onWake: (WakeEvent) -> Unit,
     /** The wake model has loaded and the first Decoder is built: wakes can arise from now on. */

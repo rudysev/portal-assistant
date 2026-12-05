@@ -60,7 +60,7 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as portal-wake'
   (`conversation/backend/VoiceBackendTest`, `conversation/backend/WebSocketVoiceBackendTest`,
   `gemini/GeminiWireFormatTest`, `local/LocalWireFormatTest`).
 - `conversation/Trigger.kt` + `conversation/ConversationOpening.kt` — **how a conversation opens**. A closed
-  `Trigger` (`WakeWord(wakeId)` / `MicTap` / `SuggestionChip(text)`) is typed end to end; the only untyped hop is
+  `Trigger` (`WakeWord` / `MicTap` / `SuggestionChip(text)`) is typed end to end; the only untyped hop is
   the Intent into the service (pure `service/TriggerExtras` encodes it to string extras and decodes them back, null
   for a partial one, which starts nothing; `TriggerExtrasTest`). Pure `ConversationOpening.refusalFor(choice)` says
   whether the backend choice refuses, and
@@ -303,7 +303,7 @@ sections, with `SpeakerSettings.kt`, `ConnectionSettings.kt` and the shared `Set
 bar) + `UiVisibility` (foreground flag, read only for the orange bar) · `MainActivity` (launcher + tap-to-talk + chip-send). **Capture and wake modules** (imported from portal-commons with its history, packages unchanged): pure-JVM
 `:commons` (`DebugLog`, `PcmLevel`, `PcmCapture`/`PcmDevice`, `PcmCaptureFormat`) +
 the Android-library `:commons-android` (`com.portal.commons.audio.AudioRecordPcmDevice`, the
-shared mic shell, plus `WakeMicEngine` / `WakeMicConfig` / `WakeModel.Unpacked` for the
+shared mic shell, plus `WakeMicEngine` / `WakeMicConfig` (loading the downloaded model dir) for the
 foreground detector). The outbound `ToolContract` is **local to this app** (`conversation/tools/ToolContract`), not a
 shared dep. There is no inbound wake contract: the portal-wake hand-off is retired.
 
