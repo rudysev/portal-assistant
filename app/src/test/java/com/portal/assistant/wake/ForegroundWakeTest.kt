@@ -45,7 +45,7 @@ class ForegroundWakeTest {
             events += "onWake"
         },
         onSetup = { setups += it },
-        onHandsFree = { handsFree += it },
+        onHandsFreeStatus = { handsFree += it },
         pinAnchor = { pins++ },
         unpinAnchor = { unpins++ },
     )
@@ -149,16 +149,18 @@ class ForegroundWakeTest {
 
     @Test fun repeatedLossesBackOffUpToTheCap() {
         val wake = foregroundWake()
+        val repinDelays = mutableListOf<Long>()
 
         repeat(9) {
             wake.anchorVisibilityChanged(visible = true) // pinned (again)
             wake.anchorVisibilityChanged(visible = false) // and dismissed again
+            repinDelays += later.delays.last()
             later.runAll()
         }
 
         assertEquals(
             listOf(5_000L, 10_000L, 20_000L, 40_000L, 80_000L, 160_000L, 300_000L, 300_000L, 300_000L),
-            later.delays,
+            repinDelays,
         )
         assertEquals(9, pins) // backing off, never giving up
     }
@@ -175,7 +177,7 @@ class ForegroundWakeTest {
         later.runNext() // the first, now stale, 5 s re-pin
 
         assertEquals(pinsBefore, pins) // it doesn't undercut the backoff
-        later.runNext()
+        later.runAll() // the standby ask's own check, also stale, and the 10 s re-pin
         assertEquals(pinsBefore + 1, pins)
     }
 
@@ -193,23 +195,75 @@ class ForegroundWakeTest {
         wake.anchorVisibilityChanged(visible = true)
         wake.anchorVisibilityChanged(visible = false)
 
-        assertEquals(listOf(5_000L), later.delays)
+        assertEquals(5_000L, later.delays.last())
     }
 
-    @Test fun aRePinBackingOffShowsHandsFreeUnavailableUntilTheAnchorComesBack() {
+    @Test fun aLostAnchorIsDeafFromTheFirstLossUntilItShowsAgain() {
         val wake = foregroundWake()
         wake.anchorVisibilityChanged(visible = true)
-        wake.anchorVisibilityChanged(visible = false)
-        later.runAll()
-        wake.anchorVisibilityChanged(visible = true)
-        assertTrue(handsFree.isEmpty()) // one loss put right after the delay is a blip, not deaf
 
-        wake.anchorVisibilityChanged(visible = false) // lost again: the re-pin backs off
-        assertEquals(listOf(HandsFreeStatus.Unavailable(DeafReason.ANCHOR_LOST)), handsFree)
+        wake.anchorVisibilityChanged(visible = false) // dismissed: nothing hears "hey jarvis" until it's back
+        assertEquals(listOf(HandsFreeStatus.Deaf(DeafReason.ANCHOR_LOST)), handsFree)
 
         later.runAll()
         wake.anchorVisibilityChanged(visible = true)
         assertEquals(HandsFreeStatus.Ok, handsFree.last())
+    }
+
+    @Test fun anAnchorLostOverTheMainScreenIsNotDeaf() {
+        val wake = foregroundWake()
+        wake.anchorVisibilityChanged(visible = true)
+        wake.foregrounded()
+
+        wake.anchorVisibilityChanged(visible = false) // expanded: the main screen listens
+
+        assertTrue(handsFree.isEmpty())
+    }
+
+    @Test fun anAskTheAnchorNeverAnswersCountsAsALossAfterTheDelay() {
+        val wake = foregroundWake()
+        wake.standby() // e.g. the start was blocked: nothing ever reports the anchor
+        assertEquals(listOf(5_000L), later.delays)
+
+        later.runAll() // still unanswered after the re-pin delay: lost, deaf, and asked again after the backoff
+        assertEquals(listOf(HandsFreeStatus.Deaf(DeafReason.ANCHOR_LOST)), handsFree)
+        assertEquals(1, pins)
+        assertEquals(5_000L, later.delays.last())
+
+        later.runAll()
+        assertEquals(2, pins)
+
+        later.runAll() // unanswered again: the next re-ask backs off
+        later.runAll()
+        assertEquals(3, pins)
+        // each ask's check, then its re-pin, at the backoff of the losses so far
+        assertEquals(listOf(5_000L, 5_000L, 10_000L, 10_000L, 20_000L), later.delays)
+
+        wake.anchorVisibilityChanged(visible = true)
+        assertEquals(HandsFreeStatus.Ok, handsFree.last())
+    }
+
+    @Test fun anAskTheAnchorAnswersInTimeIsNotALoss() {
+        val wake = foregroundWake()
+        wake.standby()
+        wake.anchorVisibilityChanged(visible = true)
+
+        later.runAll()
+
+        assertTrue(handsFree.isEmpty())
+        assertEquals(1, pins)
+    }
+
+    @Test fun anAskUnansweredWhileTheMainScreenIsInFrontDoesNotBlockTheNextOne() {
+        val wake = foregroundWake()
+        wake.standby()
+        wake.foregrounded() // the user opened Jarvis before the anchor showed, and it never did
+
+        later.runAll()
+        assertTrue(handsFree.isEmpty()) // the main screen listens: not deaf
+
+        wake.backgrounded()
+        assertEquals(2, pins)
     }
 
     @Test fun handsFreeTurnedOffIsNotDeaf() {
@@ -218,7 +272,7 @@ class ForegroundWakeTest {
             wake.anchorVisibilityChanged(visible = true)
             wake.anchorVisibilityChanged(visible = false)
         }
-        assertEquals(HandsFreeStatus.Unavailable(DeafReason.ANCHOR_LOST), handsFree.last())
+        assertEquals(HandsFreeStatus.Deaf(DeafReason.ANCHOR_LOST), handsFree.last())
 
         wake.handsFreeChanged(enabled = false)
 
@@ -626,7 +680,7 @@ class ForegroundWakeTest {
         assertEquals(4, detector.starts)
     }
 
-    @Test fun aSilencedCaptureTheRetryCantRecoverShowsHandsFreeUnavailableUntilTheNextArm() {
+    @Test fun aSilencedCaptureTheRetryCantRecoverIsDeafUntilTheNextArm() {
         model.installed = true
         val wake = foregroundWake()
         wake.anchorVisibilityChanged(visible = true) // counts as foreground, yet the Portal silences the mic
@@ -639,7 +693,7 @@ class ForegroundWakeTest {
 
         detector.loses(CaptureLoss.Silenced("digital silence for 2000ms")) // the retry was silenced too
         main.runAll()
-        assertEquals(listOf(HandsFreeStatus.Unavailable(DeafReason.MIC_SILENCED)), handsFree)
+        assertEquals(listOf(HandsFreeStatus.Deaf(DeafReason.MIC_SILENCED)), handsFree)
 
         wake.conversationStarting()
         wake.conversationEnded() // the next arm tries the mic afresh
@@ -754,9 +808,8 @@ class ForegroundWakeTest {
             queue.add(task)
         }
 
-        fun runAll() {
-            while (queue.isNotEmpty()) queue.removeFirst().run()
-        }
+        /** Runs the tasks due so far; ones they schedule wait for the next call, as a later delay would. */
+        fun runAll() = repeat(queue.size) { queue.removeFirst().run() }
 
         fun runNext() = queue.removeFirst().run()
     }

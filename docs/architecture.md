@@ -278,16 +278,17 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as `:commons`' 
   the local backend's `wss://` socket).
 - `wake/ForegroundWake.kt` — **Foreground wake** and the **PiP anchor**, every rule in one class (ADR 0004). Inputs
   from the service: main screen resumed/left, anchor shown/hidden, `standby()`, the hands-free setting,
-  conversation started/ended, `close`. Ports: `pinAnchor`/`unpinAnchor`, `onWake`, `onHandsFree` (deaf or not), the
+  conversation started/ended, `close`. Ports: `pinAnchor`/`unpinAnchor`, `onWake`, `onHandsFreeStatus` (deaf or not), the
   setup status, and the `io`/`main`/`later` executors. It arms (downloading the wake model first, once at a time,
   up to `MAX_MODEL_DOWNLOAD_ATTEMPTS`) only when hands-free is on, not given up, Jarvis counts as foreground (main
   screen or anchor visible), no conversation runs and the mic is permitted; it pauses when Jarvis stops counting as
   foreground and for a conversation. It asks for the anchor only while hands-free is on, the anchor isn't visible and
   the main screen isn't in front: at `standby()`, at once on leaving the main screen, and after a loss away from the
   main screen through `later` (`REPIN_DELAY_MS` 5 s, doubling to `MAX_REPIN_DELAY_MS` 300 s; only the latest re-pin
-  runs; coming to the main screen resets the backoff). It never pins while the anchor is visible (starting it again
+  runs; coming to the main screen resets the backoff). An ask the anchor doesn't answer within the current re-pin delay
+  (checked through the same `later`) counts as a loss. It never pins while the anchor is visible (starting it again
   can expand it). A capture loss goes to `CaptureDropRetry` (one retry after `CAPTURE_DROP_RETRY_MS`; not granted
-  waits for the next arm). Deaf (`HandsFreeStatus.Unavailable`): `ANCHOR_LOST` from the second loss in a row until
+  waits for the next arm). Deaf (`HandsFreeStatus.Deaf`): `ANCHOR_LOST` from the first loss away from the main screen until
   the anchor shows again; `MIC_SILENCED` for a silenced loss the retry couldn't recover while foreground, until the
   next arm. Hands-free off clears both. `ForegroundWakeTest` drives it with a scripted model store, a recording
   detector and hand-stepped executors.

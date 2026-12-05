@@ -13,11 +13,12 @@ import java.util.concurrent.Executor
  * [Detector], the one-time [WakeModelStore] download, the setup status, the retry/give-up rules and asking for the
  * anchor through [pinAnchor] (and away through [unpinAnchor]). The host only tells it what happened (main screen and
  * anchor visibility, standby, the hands-free setting, conversations, close) and gets a wake back through [onWake] and
- * deafness through [onHandsFree].
+ * deafness through [onHandsFreeStatus].
  *
  * While hands-free is on it asks for the anchor whenever it isn't visible and the main screen isn't in front: at
  * [standby], on leaving the main screen, and after a loss — after a delay that backs off on repeated losses, up to a
- * cap; a re-pin that backs off is reported as deaf until the anchor shows again. Hands-free off releases the mic,
+ * cap. An ask the anchor doesn't answer within the re-pin delay counts as a loss too. Away from the main screen a loss
+ * is reported as deaf until the anchor shows again. Hands-free off releases the mic,
  * removes the anchor and stops asking. It may arm only when hands-free is on, not given up, counting as foreground,
  * not in a conversation and the mic is permitted; it pauses the detector when Jarvis stops counting as foreground.
  * Arming downloads the model first if it isn't installed (once at a time, skipped quietly offline); the detector is
@@ -35,7 +36,7 @@ import java.util.concurrent.Executor
  */
 // Every collaborator is an injected seam (platform checks, model, detector factory, executors, callbacks), so the
 // unit tests drive it without Android; both call sites pass them by name. One class owns every foreground-wake rule
-// (the spec's "no second rules class"): its public calls are the host's inputs, the rest is the lifecycle they drive.
+// (CLAUDE.md, ADR 0004): its public calls are the host's inputs, the rest is the lifecycle they drive.
 @Suppress("LongParameterList", "TooManyFunctions")
 class ForegroundWake(
     private var handsFree: Boolean,
@@ -48,7 +49,7 @@ class ForegroundWake(
     private val later: (delayMs: Long, task: Runnable) -> Unit,
     private val onWake: () -> Unit,
     private val onSetup: (ModelSetup) -> Unit,
-    private val onHandsFree: (HandsFreeStatus) -> Unit,
+    private val onHandsFreeStatus: (HandsFreeStatus) -> Unit,
     private val pinAnchor: () -> Unit,
     private val unpinAnchor: () -> Unit,
 ) : ConversationWake {
@@ -185,36 +186,55 @@ class ForegroundWake(
     }
 
     /**
-     * Asks for the anchor again after [REPIN_DELAY_MS], doubling per loss in a row up to [MAX_REPIN_DELAY_MS]. A loss
-     * put right after the base delay is a blip; one that backs off means the anchor can't be kept: deaf. Only the
-     * latest re-pin runs, and only if the anchor is still wanted then.
+     * The anchor is gone away from the main screen, so nothing hears "hey jarvis": deaf until it shows again. Asks for
+     * it again after [REPIN_DELAY_MS], doubling per loss in a row up to [MAX_REPIN_DELAY_MS]. Only the latest re-pin
+     * runs, and only if the anchor is still wanted then.
      */
     private fun repinLater() {
-        val delayMs = (REPIN_DELAY_MS shl anchorLosses.coerceAtMost(MAX_BACKOFF_SHIFT)).coerceAtMost(MAX_REPIN_DELAY_MS)
+        val delayMs = repinDelayMs()
         anchorLosses++
-        if (anchorLosses > 1) anchorDeaf = true
+        anchorDeaf = true
         val id = ++repinId
         DebugLog.log("PiP anchor lost → re-pin in ${delayMs}ms (loss $anchorLosses in a row)")
         later(delayMs) { if (id == repinId && mayPin && !pinAsked) askForAnchor() }
     }
 
+    /**
+     * Asks for the anchor, and checks back after the current re-pin delay: an ask still unanswered then (the start was
+     * blocked, or the anchor finished before it showed) is a loss, so it stops holding off later asks and, away from
+     * the main screen, backs off and re-asks through [repinLater]. Over the main screen it just lapses: leaving the
+     * main screen asks afresh.
+     */
     private fun askForAnchor() {
         pinAsked = true
+        val id = ++repinId
         DebugLog.log("asking for the PiP anchor")
         pinAnchor()
+        later(repinDelayMs()) {
+            if (id != repinId || !pinAsked) return@later
+            pinAsked = false
+            DebugLog.log("PiP anchor ask unanswered")
+            if (mayPin) {
+                repinLater()
+                reportHandsFree()
+            }
+        }
     }
+
+    private fun repinDelayMs() =
+        (REPIN_DELAY_MS shl anchorLosses.coerceAtMost(MAX_BACKOFF_SHIFT)).coerceAtMost(MAX_REPIN_DELAY_MS)
 
     /** Tells the host when hands-free starts or stops being deaf; hands-free off is never deaf. */
     private fun reportHandsFree() {
         val status = when {
-            anchorDeaf -> HandsFreeStatus.Unavailable(DeafReason.ANCHOR_LOST)
-            micDeaf -> HandsFreeStatus.Unavailable(DeafReason.MIC_SILENCED)
+            anchorDeaf -> HandsFreeStatus.Deaf(DeafReason.ANCHOR_LOST)
+            micDeaf -> HandsFreeStatus.Deaf(DeafReason.MIC_SILENCED)
             else -> HandsFreeStatus.Ok
         }
         if (status == reported) return
         reported = status
         DebugLog.log("hands-free status → $status")
-        onHandsFree(status)
+        onHandsFreeStatus(status)
     }
 
     private fun armIfAllowed() {
@@ -326,9 +346,10 @@ class ForegroundWake(
         const val MAX_MODEL_DOWNLOAD_ATTEMPTS = 3
 
         // Re-pin after the anchor is lost away from the main screen. Not instant: a closed anchor popping straight
-        // back reads as the close not working and fights the user (story 11), and it lets the PiP close finish and
-        // its stop report land. 5 s keeps one accidental dismiss or a brief swap with another app's PiP to a short
-        // deaf gap, the cost of the delay.
+        // back reads as the close not working and fights a user who keeps dismissing it, and it lets the PiP close
+        // finish and its stop report land. 5 s keeps one accidental dismiss or a brief swap with another app's PiP to
+        // a short deaf gap, the cost of the delay. It is also how long an ask may go unanswered before it counts as
+        // a loss: an ask normally pins within about 1 s (about 5 s right after Home, Android's app-switch guard).
         const val REPIN_DELAY_MS = 5_000L
 
         // The backoff doubles per loss in a row (5, 10, 20 … s) up to 5 min: the longest a user who dismissed it

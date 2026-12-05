@@ -88,7 +88,7 @@ class AssistantService : Service() {
             later = { delayMs, task -> mainHandler.postDelayed(task, delayMs) },
             onWake = { conversationHost.start(Trigger.WakeWord) },
             onSetup = WakeSetupStatus::set,
-            onHandsFree = WakeSetupStatus::set,
+            onHandsFreeStatus = WakeSetupStatus::set,
             pinAnchor = { PipAnchorActivity.pin(applicationContext) },
             unpinAnchor = PipAnchorActivity::unpin,
         )

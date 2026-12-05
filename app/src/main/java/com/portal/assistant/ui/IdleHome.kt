@@ -243,8 +243,10 @@ private fun WakeSetupIndicator() {
 private fun handsFreeText(status: HandsFreeStatus): String? = when (status) {
     HandsFreeStatus.Ok -> null
 
-    is HandsFreeStatus.Unavailable -> when (status.reason) {
-        DeafReason.ANCHOR_LOST -> "“Hey Jarvis” is off while the corner window is closed — tap the mic to talk"
+    is HandsFreeStatus.Deaf -> when (status.reason) {
+        DeafReason.ANCHOR_LOST ->
+            "“Hey Jarvis” can’t hear with another app in front: the corner window is gone — Jarvis will put it back"
+
         DeafReason.MIC_SILENCED -> "“Hey Jarvis” can’t hear: the Portal is silencing the mic — tap the mic to talk"
     }
 }

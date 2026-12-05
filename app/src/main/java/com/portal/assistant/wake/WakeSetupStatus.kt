@@ -22,12 +22,15 @@ sealed interface HandsFreeStatus {
     data object Ok : HandsFreeStatus
 
     /** Hands-free is on but deaf for [reason]; a Mic tap still works. */
-    data class Unavailable(val reason: DeafReason) : HandsFreeStatus
+    data class Deaf(val reason: DeafReason) : HandsFreeStatus
 }
 
 /** Why hands-free is deaf. */
 enum class DeafReason {
-    /** The PiP anchor keeps going away (dismissed, or another app's PiP took its place) and the re-pin backs off. */
+    /**
+     * The PiP anchor is gone away from the main screen (dismissed, another app's PiP took its place, or an ask for it
+     * went unanswered) and the re-pin is waiting.
+     */
     ANCHOR_LOST,
 
     /** The mic gave only digital silence while Jarvis counted as foreground, and the one retry didn't help. */
