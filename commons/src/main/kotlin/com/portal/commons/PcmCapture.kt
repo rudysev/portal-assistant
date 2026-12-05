@@ -5,9 +5,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 
 /**
- * The module every app captures the mic through, one **capture request** at a time (see `GLOSSARY.md`): [start] begins
- * a request (or joins the open one), [pause] ends it, [close] ends the module. Every request captures on a fresh
- * device from [newDevice], under the [policy] passed here once.
+ * The module Jarvis captures the mic through (wake and conversation), one **capture request** at a time (see
+ * `GLOSSARY.md`): [start] begins a request (or joins the open one), [pause] ends it, [close] ends the module. Every
+ * request captures on a fresh device from [newDevice], under the [policy] passed here once.
  *
  * What it guarantees a caller:
  * - **Current request only.** Each request's callbacks reach only the [Listener] it was started with, and only while

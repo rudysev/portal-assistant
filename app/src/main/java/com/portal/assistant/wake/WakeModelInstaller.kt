@@ -156,7 +156,7 @@ class WakeModelInstaller(private val filesDir: File) : WakeModelStore {
 
     companion object {
         // Vosk's official host. The lgraph model is the accurate one needed for room-distance wake (the same
-        // model portal-wake ships and the assistant used to bundle). HTTPS — no cleartext concern.
+        // model the assistant used to bundle). HTTPS — no cleartext concern.
         const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-en-us-0.22-lgraph.zip"
 
         // Unpacked model lives here under filesDir; the engine loads it from this dir.
