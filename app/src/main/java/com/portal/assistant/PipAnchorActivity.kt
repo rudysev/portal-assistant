@@ -30,7 +30,8 @@ import java.lang.ref.WeakReference
  * The **PiP anchor**: a small picture-in-picture window that keeps Jarvis counted as foreground by the Portal's audio
  * policy (an app with no visible activity gets a silenced mic), so "hey jarvis" and the conversation it starts hear
  * real audio with another app in front. Its own task, excluded from recents (see the manifest); it enters PiP as soon
- * as it resumes and shows the Orb at rest on a transparent background, with no controls of its own.
+ * as it resumes and shows a small Orb at rest in its bottom-right corner, on a transparent background, with no
+ * controls of its own.
  *
  * Size and corner are the system's: a 16:9 aspect ratio gets the default PiP size, the smallest a Portal+ gives
  * (about 440×250 px on its 1920×1080, 160 dpi screen), at the default bottom-right gravity. Neither can be set by an
@@ -50,7 +51,7 @@ class PipAnchorActivity : ComponentActivity() {
         current = WeakReference(this)
         setContent {
             AssistantTheme {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
                     Orb(Modifier.size(ORB_SIZE)) // at rest
                 }
             }

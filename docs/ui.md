@@ -27,8 +27,8 @@
     (`conversation/Markdown.strip`, applied by `Transcript` to each Jarvis delta) so the spoken-answer transcript
     reads cleanly.
 
-  **PiP anchor:** `PipAnchorActivity` draws only the resting `Orb` (`ui/Orb`, shared with `ListeningOrb`) in a
-  transparent picture-in-picture window (`Theme.Assistant.PipAnchor`: translucent, so the app behind shows around
+  **PiP anchor:** `PipAnchorActivity` draws only the resting `Orb` (`ui/Orb`, shared with `ListeningOrb`), small and in
+  the bottom-right corner of a transparent picture-in-picture window (`Theme.Assistant.PipAnchor`: translucent, so the app behind shows around
   the Orb); it has no controls. Translucent still counts as visible to the Portal's audio policy (gen1, Dec 2026:
   `silenced:0` awake and asleep; menu and expand unchanged; gen2 not yet checked). Expanding it opens the main screen; a close from
   the PiP menu, where the firmware offers one, is a dismiss. Neither the gen1 nor the gen2 PiP menu has a close
