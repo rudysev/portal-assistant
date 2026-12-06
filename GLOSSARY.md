@@ -134,7 +134,8 @@ _Avoid_: Hotword, wake (on its own)
 **Foreground wake**:
 Jarvis listening for the wake word itself, on any Portal, while Jarvis counts as foreground — its main screen is in
 front or the **PiP anchor** is pinned. The Portal silences the mic of an app with nothing visible, so it pauses
-whenever neither is true. It needs a one-time download of the wake model first, and stays off for the rest of the
+whenever neither is true. It keeps listening while the Portal sleeps (screen off or screen saver), if Jarvis counted
+as foreground when it fell asleep: the Portal keeps that mic, and the anchor stays pinned. It needs a one-time download of the wake model first, and stays off for the rest of the
 session if that model can't be set up.
 _Avoid_: Wake detector (that's the part that hears the phrase), hotword, hands-free mode
 

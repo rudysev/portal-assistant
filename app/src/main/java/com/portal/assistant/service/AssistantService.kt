@@ -5,12 +5,15 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.portal.assistant.PipAnchorActivity
@@ -57,6 +60,20 @@ class AssistantService : Service() {
 
     @Volatile private var prewarmed = false
 
+    // A dream (the doze dream at screen off, or a screen saver) puts every stack to sleep like a screen off does.
+    // Only its broadcasts say it's showing; the screen state is read live from PowerManager.
+    private var dreaming = false
+
+    private val sleepReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_DREAMING_STARTED -> dreaming = true
+                Intent.ACTION_DREAMING_STOPPED -> dreaming = false
+            }
+            syncSleep()
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -102,10 +119,32 @@ class AssistantService : Service() {
             },
             onActiveChanged = { active -> startForeground(NOTIFICATION_ID, buildNotification(active)) },
         )
+        // Screen on/off and dreams can't be declared in the manifest: registered for the service's lifetime.
+        registerReceiver(
+            sleepReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_DREAMING_STARTED)
+                addAction(Intent.ACTION_DREAMING_STOPPED)
+            },
+        )
+        syncSleep()
+    }
+
+    /**
+     * Tells Foreground wake whether the Portal sleeps (screen off or a dream showing). Also called before each
+     * visibility change is forwarded: the screen goes non-interactive before the sleeping stack stops the anchor, but
+     * the stop's intent can land before the screen-off broadcast, and Foreground wake must hear of the sleep first.
+     */
+    private fun syncSleep() {
+        val screenOff = !getSystemService(PowerManager::class.java).isInteractive
+        foregroundWake.sleepChanged(asleep = screenOff || dreaming)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIFICATION_ID, buildNotification(active = conversationHost.live)) // resident; comes up fast
+        syncSleep()
         when (intent?.action) {
             ACTION_STOP -> conversationHost.end()
 
@@ -137,6 +176,7 @@ class AssistantService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        unregisterReceiver(sleepReceiver)
         conversationHost.close() // stop any conversation, without the standby notification update
         foregroundWake.close() // tear down the resident wake detector (releases its model)
         DebugLog.log("AssistantService destroyed → mic released")

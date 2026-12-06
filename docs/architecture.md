@@ -277,8 +277,8 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as `:commons`' 
   `util/Http` (shared OkHttp singleton + `lanVoice` trust-all client for
   the local backend's `wss://` socket).
 - `wake/ForegroundWake.kt` — **Foreground wake** and the **PiP anchor**, every rule in one class (ADR 0004). Inputs
-  from the service: main screen resumed/left, anchor shown/hidden, `standby()`, the hands-free setting,
-  conversation started/ended, `close`. Ports: `pinAnchor`/`unpinAnchor`, `onWake`, `onHandsFreeStatus` (deaf or not), the
+  from the service: main screen resumed/left, anchor shown/hidden, asleep/awake (`sleepChanged`), `standby()`, the
+  hands-free setting, conversation started/ended, `close`. Ports: `pinAnchor`/`unpinAnchor`, `onWake`, `onHandsFreeStatus` (deaf or not), the
   setup status, and the `io`/`main`/`later` executors. It arms (downloading the wake model first, once at a time,
   up to `MAX_MODEL_DOWNLOAD_ATTEMPTS`) only when hands-free is on, not given up, Jarvis counts as foreground (main
   screen or anchor visible), no conversation runs and the mic is permitted; it pauses when Jarvis stops counting as
@@ -288,7 +288,14 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as `:commons`' 
   runs; coming to the main screen resets the backoff). An ask the anchor doesn't answer within `ANSWER_WAIT_MS` (10 s) or
   the current re-pin delay, whichever is longer (checked through the same `later`), counts as a loss: right after
   Home, Android holds the start for about 5 s, and the anchor showed 4.9 s (gen1) and 5.0-5.1 s (gen2) after the ask. It never pins while the anchor is visible (starting it again
-  can expand it). A capture loss goes to `CaptureDropRetry` (one retry after `CAPTURE_DROP_RETRY_MS`; not granted
+  can expand it). Asleep (screen off or a dream showing; the service reads the screen live before forwarding each
+  visibility change, so a stop the sleep caused always comes after `sleepChanged(true)`): every stack sleeps and
+  stops the anchor and the main screen, but the anchor stays pinned and the Portal keeps the mic of a UID that was
+  foreground at sleep. So falling asleep while counting as foreground keeps counting: those stops pause nothing, lose
+  nothing and ask for nothing. Nothing is asked for while asleep (the sleeping stack pauses the new activity, PiP
+  entry is refused and the still-pinned anchor is torn down); an ask unanswered while asleep lapses. Waking waits
+  `ANSWER_WAIT_MS` for the anchor or the main screen to start again, else it's a loss; waking with nothing held asks
+  at once. A capture loss goes to `CaptureDropRetry` (one retry after `CAPTURE_DROP_RETRY_MS`; not granted
   waits for the next arm). Deaf (`HandsFreeStatus.Deaf`): `ANCHOR_LOST` from the first loss away from the main screen until
   the anchor shows again; `MIC_SILENCED` for a silenced loss the retry couldn't recover while foreground, until the
   next arm. Hands-free off clears both. `ForegroundWakeTest` drives it with a scripted model store, a recording

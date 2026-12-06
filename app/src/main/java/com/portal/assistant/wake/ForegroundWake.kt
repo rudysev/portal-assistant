@@ -12,8 +12,8 @@ import java.util.concurrent.Executor
  * mic of an app with no visible activity, on gen2 and on current gen1 firmware alike). Owns the whole lifecycle: the
  * [Detector], the one-time [WakeModelStore] download, the setup status, the retry/give-up rules and asking for the
  * anchor through [pinAnchor] (and away through [unpinAnchor]). The host only tells it what happened (main screen and
- * anchor visibility, standby, the hands-free setting, conversations, close) and gets a wake back through [onWake] and
- * deafness through [onHandsFreeStatus].
+ * anchor visibility, sleep, standby, the hands-free setting, conversations, close) and gets a wake back through
+ * [onWake] and deafness through [onHandsFreeStatus].
  *
  * While hands-free is on it asks for the anchor whenever it isn't visible and the main screen isn't in front: at
  * [standby], on leaving the main screen, and after a loss — after a delay that backs off on repeated losses, up to a
@@ -25,6 +25,9 @@ import java.util.concurrent.Executor
  * built on the first arm and kept, paused not closed, between arms so re-arming is instant. Giving up — after
  * [MAX_MODEL_DOWNLOAD_ATTEMPTS] failed downloads, or a model that still won't load after one fresh copy — lasts for
  * the process, so a doomed setup doesn't re-fetch or grab the mic on every foreground.
+ *
+ * While the Portal sleeps ([sleepChanged]) Jarvis keeps counting as foreground if it did when it fell asleep, and
+ * asks for nothing; waking settles it (see [sleepChanged]).
  *
  * A capture loss while armed goes to [CaptureDropRetry]: "dropped" or "silenced" retries [Detector.start] once after a
  * short delay, "not granted" waits for the next arm — coming to foreground or [conversationEnded]. A silence the retry
@@ -68,6 +71,8 @@ class ForegroundWake(
     private var reported: HandsFreeStatus = HandsFreeStatus.Ok
     private var repinId = 0 // bumped by every scheduled re-pin, so only the latest one runs
     private var pinAsked = false // asked for, not shown yet: asking again while it enters PiP could expand it
+    private var asleep = false // the screen is off or a dream shows: every stack sleeps, its activities stop
+    private var heldAsleep = false // counted as foreground when it fell asleep: still counts until it settles at wake
     private val dropRetry = CaptureDropRetry(later)
 
     // Every report hops to main.
@@ -79,13 +84,16 @@ class ForegroundWake(
         override fun onCaptureLost(loss: CaptureLoss) = main.execute { if (!closed) captureLost(loss) }
     }
 
-    // Jarvis counts as foreground: the main screen is resumed or the PiP anchor is visible.
-    private val countsAsForeground get() = onScreen || anchorVisible
+    // Jarvis counts as foreground: the main screen is resumed or the PiP anchor is visible, or one of them was when
+    // the Portal fell asleep (the sleeping stack stops it, but the Portal keeps the mic of a UID foreground at sleep).
+    private val countsAsForeground get() = onScreen || anchorVisible || heldAsleep
     private val mayArm get() = !closed && handsFree && !gaveUp && countsAsForeground && !inConversation
 
     // Asking while the anchor is visible would expand it; asking over the main screen would push the main screen
-    // behind the anchor's task (and the user doesn't need it there): leaving the main screen asks instead.
-    private val mayPin get() = !closed && handsFree && !anchorVisible && !onScreen
+    // behind the anchor's task (and the user doesn't need it there): leaving the main screen asks instead. Asking
+    // while asleep is refused (the sleeping stack pauses the new activity before it can enter PiP) and tears down the
+    // still-pinned anchor; asking while held after wake would do the same to the anchor about to start again.
+    private val mayPin get() = !closed && handsFree && !anchorVisible && !onScreen && !asleep && !heldAsleep
 
     /**
      * The resident service came up to standby (boot, install, app start): ask for the PiP anchor unless it's already
@@ -154,6 +162,41 @@ class ForegroundWake(
     }
 
     /**
+     * The Portal fell asleep (screen off, or a dream showing) or woke. Falling asleep while counting as foreground
+     * keeps counting: the sleeping stack stops the anchor and the main screen, but leaves the anchor pinned and the mic
+     * unsilenced, so those stops pause nothing, lose nothing and ask for nothing. Waking waits up to [ANSWER_WAIT_MS]
+     * for the anchor or the main screen to start again; if neither does, the anchor is lost ([repinLater]). Waking
+     * with nothing held (the anchor was lost before) asks for the anchor at once.
+     */
+    fun sleepChanged(asleep: Boolean) {
+        if (asleep == this.asleep) return
+        this.asleep = asleep
+        if (asleep) {
+            if (countsAsForeground && !heldAsleep) {
+                heldAsleep = true
+                DebugLog.log("asleep: keeping foreground")
+            }
+            return
+        }
+        if (onScreen || anchorVisible) {
+            heldAsleep = false
+        } else if (heldAsleep) {
+            val id = ++repinId
+            later(ANSWER_WAIT_MS) { if (id == repinId && !this.asleep && heldAsleep) wokeWithoutForeground() }
+        } else if (mayPin && !pinAsked) {
+            askForAnchor()
+        }
+    }
+
+    /** Awake, and neither the anchor nor the main screen started again: the anchor is lost. */
+    private fun wokeWithoutForeground() {
+        DebugLog.log("awake: the PiP anchor didn't start again")
+        foregroundChanged { heldAsleep = false }
+        if (mayPin) repinLater()
+        reportHandsFree()
+    }
+
+    /**
      * Arms when Jarvis starts counting as foreground; releases the mic (a background capture is silenced anyway) but
      * keeps the model loaded when it stops. A change that leaves it where it was (the anchor shown over the resumed
      * main screen) does neither.
@@ -161,6 +204,7 @@ class ForegroundWake(
     private inline fun foregroundChanged(change: () -> Unit) {
         val was = countsAsForeground
         change()
+        if (!asleep && (onScreen || anchorVisible)) heldAsleep = false // awake, and it started again
         when {
             countsAsForeground && !was -> armIfAllowed()
             !countsAsForeground && was -> pauseDetector()
