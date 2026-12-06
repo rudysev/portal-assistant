@@ -200,7 +200,8 @@ class ForegroundWake(
     }
 
     /**
-     * Asks for the anchor, and checks back after the current re-pin delay: an ask still unanswered then (the start was
+     * Asks for the anchor, and checks back after [ANSWER_WAIT_MS] or the current re-pin delay, whichever is longer:
+     * an ask still unanswered then (the start was
      * blocked, or the anchor finished before it showed) is a loss, so it stops holding off later asks and, away from
      * the main screen, backs off and re-asks through [repinLater]. Over the main screen it just lapses: leaving the
      * main screen asks afresh.
@@ -210,7 +211,7 @@ class ForegroundWake(
         val id = ++repinId
         DebugLog.log("asking for the PiP anchor")
         pinAnchor()
-        later(repinDelayMs()) {
+        later(maxOf(ANSWER_WAIT_MS, repinDelayMs())) {
             if (id != repinId || !pinAsked) return@later
             pinAsked = false
             DebugLog.log("PiP anchor ask unanswered")
@@ -348,9 +349,14 @@ class ForegroundWake(
         // Re-pin after the anchor is lost away from the main screen. Not instant: a closed anchor popping straight
         // back reads as the close not working and fights a user who keeps dismissing it, and it lets the PiP close
         // finish and its stop report land. 5 s keeps one accidental dismiss or a brief swap with another app's PiP to
-        // a short deaf gap, the cost of the delay. It is also how long an ask may go unanswered before it counts as
-        // a loss: an ask normally pins within about 1 s (about 5 s right after Home, Android's app-switch guard).
+        // a short deaf gap, the cost of the delay.
         const val REPIN_DELAY_MS = 5_000L
+
+        // How long an ask may go unanswered before it counts as a loss. An ask normally pins within about 1 s, but
+        // right after Home Android holds the start for its app-switch guard (5 s): the anchor then showed 4.9 s after
+        // the ask on a gen1 and 5.0-5.1 s on a gen2, which a 5 s check lost, counting a pinning anchor as lost. 10 s
+        // clears that hold with room for a slow resume; the cost is only a later re-ask when a start is truly blocked.
+        const val ANSWER_WAIT_MS = 10_000L
 
         // The backoff doubles per loss in a row (5, 10, 20 … s) up to 5 min: the longest a user who dismissed it
         // repeatedly waits for "hey jarvis" to come back on its own, and at most one anchor-vs-other-PiP swap per

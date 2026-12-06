@@ -223,9 +223,9 @@ class ForegroundWakeTest {
     @Test fun anAskTheAnchorNeverAnswersCountsAsALossAfterTheDelay() {
         val wake = foregroundWake()
         wake.standby() // e.g. the start was blocked: nothing ever reports the anchor
-        assertEquals(listOf(5_000L), later.delays)
+        assertEquals(listOf(10_000L), later.delays)
 
-        later.runAll() // still unanswered after the re-pin delay: lost, deaf, and asked again after the backoff
+        later.runAll() // still unanswered after the answer wait: lost, deaf, and asked again after the backoff
         assertEquals(listOf(HandsFreeStatus.Deaf(DeafReason.ANCHOR_LOST)), handsFree)
         assertEquals(1, pins)
         assertEquals(5_000L, later.delays.last())
@@ -236,11 +236,20 @@ class ForegroundWakeTest {
         later.runAll() // unanswered again: the next re-ask backs off
         later.runAll()
         assertEquals(3, pins)
-        // each ask's check, then its re-pin, at the backoff of the losses so far
-        assertEquals(listOf(5_000L, 5_000L, 10_000L, 10_000L, 20_000L), later.delays)
+        // each ask's check (the answer wait, or the backoff once that is longer), then its re-pin at the backoff
+        assertEquals(listOf(10_000L, 5_000L, 10_000L, 10_000L, 20_000L), later.delays)
 
         wake.anchorVisibilityChanged(visible = true)
         assertEquals(HandsFreeStatus.Ok, handsFree.last())
+    }
+
+    @Test fun anAskRightAfterHomeIsGivenLongerThanAndroidsAppSwitchHoldToBeAnswered() {
+        val wake = foregroundWake()
+        wake.foregrounded()
+        wake.backgrounded() // Home: Android holds Jarvis's anchor start for its app-switch guard
+
+        // A Portal gen2 pinned the anchor 5.0-5.1 s after the ask, a gen1 4.9 s: the check must come well after.
+        assertTrue(later.delays.single() >= 10_000L)
     }
 
     @Test fun anAskTheAnchorAnswersInTimeIsNotALoss() {

@@ -58,7 +58,7 @@ Pure reducer + thin I/O shell. Logic lives in pure, JVM-unit-tested classes; And
 ## Hard rules
 
 - **Two conversation timers only**: no-speech and stall. Foreground wake's only delays are the capture drop retry and
-  the PiP anchor re-pin backoff (5 s doubling to 300 s), each justified in `ForegroundWake`. Any new delay needs a
+  the PiP anchor re-pin backoff (5 s doubling to 300 s) with its 10 s answer wait, each justified in `ForegroundWake`. Any new delay needs a
   justification, not a guess.
 - **Stall is arm-on-drain**, decided only by `stallDecision` (`StallDecision.kt`): arms when nothing plays and no
   tools run; cancels while audio flows. Audio is queued ahead of realtime, so keep the stall off transcript/

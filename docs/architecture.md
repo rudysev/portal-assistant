@@ -285,8 +285,9 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as `:commons`' 
   foreground and for a conversation. It asks for the anchor only while hands-free is on, the anchor isn't visible and
   the main screen isn't in front: at `standby()`, at once on leaving the main screen, and after a loss away from the
   main screen through `later` (`REPIN_DELAY_MS` 5 s, doubling to `MAX_REPIN_DELAY_MS` 300 s; only the latest re-pin
-  runs; coming to the main screen resets the backoff). An ask the anchor doesn't answer within the current re-pin delay
-  (checked through the same `later`) counts as a loss. It never pins while the anchor is visible (starting it again
+  runs; coming to the main screen resets the backoff). An ask the anchor doesn't answer within `ANSWER_WAIT_MS` (10 s) or
+  the current re-pin delay, whichever is longer (checked through the same `later`), counts as a loss: right after
+  Home, Android holds the start for about 5 s, and the anchor showed 4.9 s (gen1) and 5.0-5.1 s (gen2) after the ask. It never pins while the anchor is visible (starting it again
   can expand it). A capture loss goes to `CaptureDropRetry` (one retry after `CAPTURE_DROP_RETRY_MS`; not granted
   waits for the next arm). Deaf (`HandsFreeStatus.Deaf`): `ANCHOR_LOST` from the first loss away from the main screen until
   the anchor shows again; `MIC_SILENCED` for a silenced loss the retry couldn't recover while foreground, until the
