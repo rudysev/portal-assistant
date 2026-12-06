@@ -60,7 +60,7 @@ key hide; the host owns the model.
 - **"Hey Jarvis, …"** — hands-free wake, on every Portal, from any screen. Jarvis listens for it itself, on the
   device. The Portal only lets an app hear the mic while one of its windows is visible, so Jarvis keeps a small
   window in the **bottom-right corner** (the resting orb) while another app or the launcher is in front. Tap it to
-  open Jarvis. On a Portal+ gen1 the window has no close button and dragging it doesn't dismiss it; if it does go
+  open Jarvis. The window has no close button on a Portal+ gen1 or a Portal gen2; if it does go
   away, Jarvis puts it back after a short while. If "hey jarvis" can't work (the corner window is gone, or the
   Portal silences the mic), the home screen says why. Don't want the corner window? Turn off **Settings →
   Hands-free → Listen for "hey Jarvis"** (on gen1 the only way to remove it) and tap to talk instead.

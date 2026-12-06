@@ -29,8 +29,8 @@
 
   **PiP anchor:** `PipAnchorActivity` draws only the resting `Orb` (`ui/Orb`, shared with `ListeningOrb`) on a dark
   background in the picture-in-picture window; it has no controls. Expanding it opens the main screen; a close from
-  the PiP menu, where the firmware offers one, is a dismiss. The gen1 PiP menu has no close button and dragging
-  doesn't dismiss, so there the Hands-free switch is the way to remove it (see `docs/architecture.md` and ADR 0004).
+  the PiP menu, where the firmware offers one, is a dismiss. Neither the gen1 nor the gen2 PiP menu has a close
+  button (gen1 drags don't dismiss either), so there the Hands-free switch is the way to remove it (see `docs/architecture.md` and ADR 0004).
 
   **Active timers** render as live countdown cards above the content in any state (`TimerCards`, fed by the
   process-wide `conversation/tools/TimerStore`; ✕ to cancel). **Failures** (offline / couldn't-connect /

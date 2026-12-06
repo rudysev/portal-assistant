@@ -39,18 +39,20 @@ Jarvis is the only app, on every Portal.
 - The **PiP anchor** is a separate, controlless activity (its own task, out of recents) that enters picture-in-picture
   at once, at the smallest size Android allows, in the bottom-right corner, showing the resting Orb. Jarvis pins it
   when it comes up to standby and whenever it is lost away from the main screen, after a delay that backs off on
-  repeated losses (5 s doubling to a 300 s cap). An ask that the anchor doesn't answer within the current delay
-  counts as a loss. Coming back to the main screen resets the backoff on purpose: the user returned, so the next
+  repeated losses (5 s doubling to a 300 s cap). An ask that the anchor doesn't answer within 10 s (or the current
+  delay, if longer) counts as a loss: 10 s clears Android's 5 s hold on starts right after Home. Coming back to the main screen resets the backoff on purpose: the user returned, so the next
   loss is a fresh one, not more of the same fight. Expanding it opens the main screen. Where the PiP menu offers a
   close, closing it counts as dismissing it; the gen1 PiP menu has only expand (no close or settings button) and
-  dragging it to an edge doesn't dismiss it, so on gen1 the Hands-free switch is how a user gets rid of it.
+  dragging it to an edge doesn't dismiss it, and the gen2 menu draws only a dim scrim, so on both the Hands-free
+  switch is how a user gets rid of it.
 - **Pinning uses a hidden-API fallback.** gen1 firmware hides `FEATURE_PICTURE_IN_PICTURE` from apps
   (`hasSystemFeature` is false in-process although `pm list features` lists it), and Android 9's
   `Activity.enterPictureInPictureMode` checks that feature in-process and returns false without asking the system,
   which does support PiP. So `PipEntry` tries the public API first, then calls the activity manager's
   `enterPictureInPictureMode(token, params)` by reflection (hidden API, lint suppressed with the reason). This is
-  what pins the anchor on gen1. On API 29 the fallback goes through `ActivityTaskManager` instead, and that path has
-  not yet run on a device.
+  what pins the anchor on gen1. On API 29 the fallback goes through `ActivityTaskManager` instead. gen2 hides the
+  feature in-process the same way, so that path is what pins the anchor there too (verified on a Portal gen2,
+  `QKQ1.210213.001/3051355900018050`, Dec 2026: 327×184 px, bottom-right of the 1280×800 screen).
 - A **Hands-free** setting (on by default) turns all of this off: off releases the wake mic, removes the anchor and
   stops asking for it. A mic tap works either way.
 - When hands-free is on but Jarvis can't hear the wake word (the anchor is lost, or the Portal silences the
@@ -73,9 +75,10 @@ Jarvis is the only app, on every Portal.
   menu has a close; Jarvis backs off instead of fighting), and it is the only way the Portal lets a sideloaded app hear anything with another app in front.
 - **portal-wake's "Android 10 is unsupported for hands-free wake — settled"** note, which said the only fix was a
   privileged `/system/priv-app` install with `CAPTURE_AUDIO_HOTWORD`, is superseded: the PiP anchor works without one
-  (proven on gen1; gen2 to confirm on a device).
+  (proven on gen1 and gen2).
 - **"Two client timers only"** now names the conversation's timers. Foreground wake's capture drop retry and the
-  anchor re-pin backoff are its only other delays, each justified where it is defined.
+  anchor re-pin backoff (with the wait for an ask to be answered) are its only other delays, each justified where it
+  is defined.
 
 ## Considered options
 
@@ -96,7 +99,11 @@ Jarvis is the only app, on every Portal.
 - A Meta update that hides PiP activities from the policy, or blocks PiP for sideloaded apps, would break hands-free
   again; the check above tells within seconds.
 - On gen2 (API 29) pinning the anchor from the background relies on the `SYSTEM_ALERT_WINDOW` grant the installer
-  already makes, and the hidden-API fallback's API 29 path is unverified until a gen2 run.
+  already makes (seen working: the service pins it 0.5 s after `BOOT_COMPLETED`, from the background).
+- While the Portal sleeps (dozing, or in its screen saver), Android pauses every activity it starts, so the anchor
+  can't enter PiP and a pinned one stops: hands-free is deaf until the screen wakes, and the asks it makes meanwhile
+  push the backoff toward its 300 s cap. Seen on gen2, whose display slept within about a minute with nobody in
+  front of it. Not settled; tracked as its own ticket.
 - The hidden-API fallback can break with a firmware update that changes the activity manager's signature; the
   public API stays first, and a failed entry finishes the anchor and is reported as deaf. The `PICTURE_IN_PICTURE` app-op must stay allowed, and freeform settings must not be set.
 - One persistent notification (Jarvis's resident service) instead of two, and a mic tap no longer churns against a
