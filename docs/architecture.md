@@ -295,7 +295,8 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as `:commons`' 
   nothing and ask for nothing. Nothing is asked for while asleep (the sleeping stack pauses the new activity, PiP
   entry is refused and the still-pinned anchor is torn down); an ask unanswered while asleep lapses. Waking waits
   `ANSWER_WAIT_MS` for the anchor or the main screen to start again, else it's a loss; waking with nothing held asks
-  at once. A capture loss goes to `CaptureDropRetry` (one retry after `CAPTURE_DROP_RETRY_MS`; not granted
+  at once. A wake word heard while asleep starts the conversation voice only: nothing turns the screen on (by
+  choice, verified on gen1 Dec 2026), so its orange bar shows on a dark screen. A capture loss goes to `CaptureDropRetry` (one retry after `CAPTURE_DROP_RETRY_MS`; not granted
   waits for the next arm). Deaf (`HandsFreeStatus.Deaf`): `ANCHOR_LOST` from the first loss away from the main screen until
   the anchor shows again; `MIC_SILENCED` for a silenced loss the retry couldn't recover while foreground, until the
   next arm. Hands-free off clears both. `ForegroundWakeTest` drives it with a scripted model store, a recording

@@ -72,6 +72,7 @@ Pure reducer + thin I/O shell. Logic lives in pure, JVM-unit-tested classes; And
 - **One mic slot**: Foreground wake pauses its detector before a conversation opens the mic and re-arms at its end.
   A conversation holds the mic only while live; keep `AudioRecord` open across turns (muted while SPEAKING).
 - **Background trigger = orange bar only** (`RecordingOverlay`); the main screen opens only when the user opens it.
+  Asleep it is voice only: never turn the screen on for a wake.
   The PiP anchor is the one exception to showing UI unasked: controlless, switchable off (ADR 0004; gen1 PiP has no close).
 - **Orange bar only while LISTENING.**
 - **Mic**: `VOICE_RECOGNITION`, 16 kHz mono, no effects. Audio contract: 16 kHz in / 24 kHz out PCM.
