@@ -100,10 +100,13 @@ Jarvis is the only app, on every Portal.
   again; the check above tells within seconds.
 - On gen2 (API 29) pinning the anchor from the background relies on the `SYSTEM_ALERT_WINDOW` grant the installer
   already makes (seen working: the service pins it 0.5 s after `BOOT_COMPLETED`, from the background).
-- While the Portal sleeps (dozing, or in its screen saver), Android pauses every activity it starts, so the anchor
-  can't enter PiP and a pinned one stops: hands-free is deaf until the screen wakes, and the asks it makes meanwhile
-  push the backoff toward its 300 s cap. Seen on gen2, whose display slept within about a minute with nobody in
-  front of it. Not settled; tracked as its own ticket.
+- While the Portal sleeps (dozing, or in its screen saver), the pinned anchor stays pinned but its activity stops,
+  and an activity started meanwhile is paused at once, so a new anchor can't enter PiP. The Portal does not silence
+  the mic for it: Meta's ProcessPolicy logs nothing at sleep, and a probe app in PiP kept hearing through doze and
+  the screen saver on gen2 (prototype branch `prototype/freeform-mic-probe`). Today Foreground wake reads that stop
+  as a lost anchor: it pauses its own detector (deaf until the screen wakes) and asks for a new anchor, which is
+  refused and can tear down the pinned one, pushing the backoff toward its 300 s cap. Not settled yet; tracked in
+  ticket 11. Seen on gen2, whose display slept within about a minute with nobody in front of it.
 - The hidden-API fallback can break with a firmware update that changes the activity manager's signature; the
   public API stays first, and a failed entry finishes the anchor and is reported as deaf. The `PICTURE_IN_PICTURE` app-op must stay allowed, and freeform settings must not be set.
 - One persistent notification (Jarvis's resident service) instead of two, and a mic tap no longer churns against a
