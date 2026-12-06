@@ -8,8 +8,8 @@
 #     through `dumpsys audio`'s recording events) that hears, and none silenced. gen1 (Android 9) logs the state in
 #     the open itself (`silenced:0`); gen2 (Android 10) doesn't, so an open there is judged by its live track's Sil
 #     column in `dumpsys media.audio_flinger` (`n` hears, `s` silenced, `?` when the track has already closed).
-#     On gen2 that column is weaker evidence: it hasn't been seen at `s` (a track opened in the foreground stayed `n`
-#     after Jarvis lost the foreground). There the wake START is the proof the mic heard: silence can't decode.
+#     On gen2 a background open reads `s` at once; a track opened in the foreground flips to `s` only 4-7 s after the
+#     app loses the foreground, so a short-lived `n` alone is weaker than the wake START (silence can't decode).
 # Prints PASS/FAIL with the evidence lines; exits 0 on PASS, 1 on FAIL, 2 when it can't run.
 # Read-only on the device: installs nothing, changes no setting.
 #
