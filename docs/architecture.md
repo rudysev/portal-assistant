@@ -20,6 +20,11 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as `:commons`' 
     turn ends on the answer's own
     `turnComplete`, or the stall if the model never answers. Gemini 2.5 sends audio before its `turnComplete`, so
     nothing waits. Not `ModelActivity`: it may be a lagging transcript of words spoken before the tool call.
+  - **One response per batch.** A result that settles while other calls are still in flight is held
+    (`heldResults`); the last call to settle (or to be cancelled) sends every held result in one `SendToolResponse`.
+    Gemini may send parallel calls as separate `toolCall` messages and answers every `toolResponse` with a full
+    reply, so one response per result made it repeat itself ("turn on the lights" → three `set_plug` calls → the
+    same confirmation spoken three times; gen1, 2026-12-06). `Interrupted` drops what was held.
   - **Stall = dead-air clock (arm-on-drain).** The server can stream a long answer's audio *ahead of
     realtime*, so it sits queued in `PcmPlayer` (which paces playback via blocking `AudioTrack` writes). The
     reducer arms/cancels the stall only via `stallDecision(state, event)` (in `conversation/StallDecision.kt`) —

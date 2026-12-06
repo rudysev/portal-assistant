@@ -69,7 +69,11 @@ private fun speakingStall(state: ConversationState, event: Event): StallDecision
             awaitsAnswer = state.awaitsAnswer(event),
         )
 
-        is Event.ToolCancelled -> toolDrainStall(state, state.toolsInFlight - event.ids.toSet())
+        is Event.ToolCancelled -> toolDrainStall(
+            state,
+            state.toolsInFlight - event.ids.toSet(),
+            awaitsAnswer = state.heldResults.isNotEmpty(),
+        )
 
         else -> StallDecision.None
     }

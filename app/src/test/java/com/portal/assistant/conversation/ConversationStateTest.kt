@@ -332,6 +332,56 @@ class ConversationStateTest {
         val d = reduce(speaking, Event.ToolResultsReady(listOf(tr("c1"))))
         assertEquals(setOf("c2"), d.state.toolsInFlight)
         assertTrue(d.actions.none { it is Action.ArmStallTimer })
+        assertTrue(d.actions.none { it is Action.SendToolResponse }) // held until c2 settles
+    }
+
+    @Test fun parallelCallsInSeparateMessagesGetOneResponse() {
+        // Gemini sent "turn on the lights" as three toolCall messages 3 ms apart; one response per settled result
+        // made it speak the same confirmation three times (gen1, 2026-12-06). The last to settle sends all three.
+        var state = reduce(ConversationState(phase = Phase.LISTENING), Event.ToolCallReceived(listOf(fc("c1")))).state
+        state = reduce(state, Event.ToolCallReceived(listOf(fc("c2")))).state
+        state = reduce(state, Event.ToolCallReceived(listOf(fc("c3")))).state
+        for (id in listOf("c2", "c1")) {
+            val held = reduce(state, Event.ToolResultsReady(listOf(tr(id))))
+            assertEquals(emptyList<Action>(), held.actions)
+            state = held.state
+        }
+        assertEquals(listOf("c2", "c1"), state.heldResults.map { it.id })
+        assertEquals(false, state.answerPending)
+
+        val last = reduce(state, Event.ToolResultsReady(listOf(tr("c3"))))
+        val sends = last.actions.filterIsInstance<Action.SendToolResponse>()
+        assertEquals(listOf(listOf("c2", "c1", "c3")), sends.map { send -> send.results.map { it.id } })
+        assertEquals(emptyList<ToolResult>(), last.state.heldResults)
+        assertTrue(last.state.answerPending)
+        assertTrue(last.actions.contains(Action.ArmStallTimer))
+    }
+
+    @Test fun aHeldFinalResultMakesTheTurnFinalWhenSent() {
+        val speaking = ConversationState(phase = Phase.SPEAKING, toolsInFlight = setOf("c1", "c2"))
+        val held = reduce(speaking, Event.ToolResultsReady(listOf(final("c1")))).state
+        assertEquals(false, held.finalTurn)
+        val sent = reduce(held, Event.ToolResultsReady(listOf(tr("c2"))))
+        assertTrue(sent.state.finalTurn)
+    }
+
+    @Test fun cancellingTheLastCallInFlightSendsTheHeldResults() {
+        val speaking = ConversationState(phase = Phase.SPEAKING, toolsInFlight = setOf("c1", "c2"))
+        val held = reduce(speaking, Event.ToolResultsReady(listOf(tr("c1")))).state
+        val d = reduce(held, Event.ToolCancelled(listOf("c2")))
+        val send = d.actions.filterIsInstance<Action.SendToolResponse>().single()
+        assertEquals(listOf("c1"), send.results.map { it.id })
+        assertTrue(d.state.answerPending)
+        assertTrue(d.actions.contains(Action.ArmStallTimer))
+    }
+
+    @Test fun interruptDropsHeldResults() {
+        val speaking = ConversationState(phase = Phase.SPEAKING, toolsInFlight = setOf("c1", "c2"))
+        val held = reduce(speaking, Event.ToolResultsReady(listOf(tr("c1")))).state
+        val d = reduce(held, Event.Interrupted)
+        assertEquals(emptyList<ToolResult>(), d.state.heldResults)
+        val late = reduce(d.state, Event.ToolResultsReady(listOf(tr("c2"))))
+        assertTrue(late.actions.none { it is Action.SendToolResponse })
     }
 
     @Test fun turnCompleteWhileToolsInFlightDoesNotEnd() {
