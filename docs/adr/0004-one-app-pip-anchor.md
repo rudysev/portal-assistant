@@ -103,10 +103,13 @@ Jarvis is the only app, on every Portal.
 - While the Portal sleeps (dozing, or in its screen saver), the pinned anchor stays pinned but its activity stops,
   and an activity started meanwhile is paused at once, so a new anchor can't enter PiP. The Portal does not silence
   the mic for it: Meta's ProcessPolicy logs nothing at sleep, and a probe app in PiP kept hearing through doze and
-  the screen saver on gen2 (prototype branch `prototype/freeform-mic-probe`). Today Foreground wake reads that stop
-  as a lost anchor: it pauses its own detector (deaf until the screen wakes) and asks for a new anchor, which is
-  refused and can tear down the pinned one, pushing the backoff toward its 300 s cap. Not settled yet; tracked in
-  ticket 11. Seen on gen2, whose display slept within about a minute with nobody in front of it.
+  the screen saver on gen2 (prototype branch `prototype/freeform-mic-probe`). So Foreground wake is told when the
+  Portal sleeps (screen off, or a dream showing). If Jarvis counted as foreground when it fell asleep, it keeps
+  counting: the sleep-time stop pauses nothing, loses nothing and asks for nothing. Nothing is asked for while
+  asleep, and at wake the anchor gets `ANSWER_WAIT_MS` to start again before it counts as lost. Before that fix,
+  the stop read as a lost anchor, and the refused re-ask tore down the pinned one and pushed the backoff to 300 s.
+  Verified on gen2 dozing and in the screen saver (ticket 11). Its display sleeps within about a minute with nobody
+  in front of it.
 - The hidden-API fallback can break with a firmware update that changes the activity manager's signature; the
   public API stays first, and a failed entry finishes the anchor and is reported as deaf. The `PICTURE_IN_PICTURE` app-op must stay allowed, and freeform settings must not be set.
 - One persistent notification (Jarvis's resident service) instead of two, and a mic tap no longer churns against a
