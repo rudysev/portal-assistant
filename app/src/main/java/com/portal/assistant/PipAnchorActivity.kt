@@ -13,13 +13,11 @@ import android.os.IBinder
 import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import com.portal.assistant.service.AssistantService
@@ -32,7 +30,7 @@ import java.lang.ref.WeakReference
  * The **PiP anchor**: a small picture-in-picture window that keeps Jarvis counted as foreground by the Portal's audio
  * policy (an app with no visible activity gets a silenced mic), so "hey jarvis" and the conversation it starts hear
  * real audio with another app in front. Its own task, excluded from recents (see the manifest); it enters PiP as soon
- * as it resumes and shows the Orb at rest on a dark background, with no controls of its own.
+ * as it resumes and shows the Orb at rest on a transparent background, with no controls of its own.
  *
  * Size and corner are the system's: a 16:9 aspect ratio gets the default PiP size, the smallest a Portal+ gives
  * (about 440×250 px on its 1920×1080, 160 dpi screen), at the default bottom-right gravity. Neither can be set by an
@@ -52,11 +50,8 @@ class PipAnchorActivity : ComponentActivity() {
         current = WeakReference(this)
         setContent {
             AssistantTheme {
-                Box(
-                    modifier = Modifier.fillMaxSize().background(Color.Black).padding(8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Orb(Modifier.fillMaxSize()) // at rest
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Orb(Modifier.size(ORB_SIZE)) // at rest
                 }
             }
         }
@@ -143,6 +138,10 @@ class PipAnchorActivity : ComponentActivity() {
         // 16:9 — the Portal's own screen shape, which gets the system's default (smallest) PiP size.
         private const val ASPECT_WIDTH = 16
         private const val ASPECT_HEIGHT = 9
+
+        // The Orb's draw area: its core is about half of it (≈60 px on a gen1's 160 dpi screen), half the window's
+        // height, so the anchor stays a small dot in the corner. The window itself can't be made smaller.
+        private val ORB_SIZE = 116.dp
 
         // The live anchor, for [unpin]. Weak so a finished anchor is never kept; main thread only.
         private var current: WeakReference<PipAnchorActivity>? = null

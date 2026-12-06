@@ -27,8 +27,10 @@
     (`conversation/Markdown.strip`, applied by `Transcript` to each Jarvis delta) so the spoken-answer transcript
     reads cleanly.
 
-  **PiP anchor:** `PipAnchorActivity` draws only the resting `Orb` (`ui/Orb`, shared with `ListeningOrb`) on a dark
-  background in the picture-in-picture window; it has no controls. Expanding it opens the main screen; a close from
+  **PiP anchor:** `PipAnchorActivity` draws only the resting `Orb` (`ui/Orb`, shared with `ListeningOrb`) in a
+  transparent picture-in-picture window (`Theme.Assistant.PipAnchor`: translucent, so the app behind shows around
+  the Orb); it has no controls. Translucent still counts as visible to the Portal's audio policy (gen1, Dec 2026:
+  `silenced:0` awake and asleep; menu and expand unchanged; gen2 not yet checked). Expanding it opens the main screen; a close from
   the PiP menu, where the firmware offers one, is a dismiss. Neither the gen1 nor the gen2 PiP menu has a close
   button (gen1 drags don't dismiss either), so there the Hands-free switch is the way to remove it (see `docs/architecture.md` and ADR 0004).
 

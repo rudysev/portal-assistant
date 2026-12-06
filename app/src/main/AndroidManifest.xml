@@ -52,7 +52,7 @@
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
-            android:theme="@style/Theme.Assistant" />
+            android:theme="@style/Theme.Assistant.PipAnchor" />
 
         <!-- Resident service: stays warm for a fast wake, holds the mic only during a conversation turn. -->
         <service

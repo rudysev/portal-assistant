@@ -5,4 +5,12 @@
     <style name="Theme.Assistant" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
     </style>
+
+    <!-- The PiP anchor: a translucent window, so only the Orb shows in the corner, not a black box. -->
+    <style name="Theme.Assistant.PipAnchor">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>
