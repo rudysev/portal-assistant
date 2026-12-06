@@ -52,6 +52,8 @@ import com.portal.assistant.ui.theme.Accent
 import com.portal.assistant.ui.theme.Radii
 import com.portal.assistant.ui.theme.SECONDARY_ALPHA
 import com.portal.assistant.ui.theme.TextSize
+import com.portal.assistant.wake.DeafReason
+import com.portal.assistant.wake.HandsFreeStatus
 import com.portal.assistant.wake.ModelSetup
 import com.portal.assistant.wake.WakeSetupStatus
 import kotlinx.coroutines.delay
@@ -211,17 +213,18 @@ private fun SearchKeyNudgeLine(onOpenSettings: () -> Unit) {
 }
 
 /**
- * A quiet one-line indicator for the one-time **gen2** wake-model download ([WakeSetupStatus]):
- * while it fetches, "Setting up voice wake… NN%"; on failure, a soft note that tap-to-talk still works.
- * Renders nothing once the model is present — so it's invisible on gen1 and after the first download.
+ * A quiet one-line indicator for hands-free setup ([WakeSetupStatus]): while the one-time wake model fetches,
+ * "Setting up voice wake… NN%"; on failure, a soft note that tap-to-talk still works; and when hands-free is on but
+ * deaf, that "hey Jarvis" can't hear and why. Renders nothing otherwise, so it's invisible once all is well.
  */
 @Composable
 private fun WakeSetupIndicator() {
     val setup by WakeSetupStatus.setup.collectAsStateWithLifecycle()
+    val handsFree by WakeSetupStatus.handsFree.collectAsStateWithLifecycle()
     val text = when (val s = setup) {
         is ModelSetup.Downloading -> "Setting up voice wake… ${(s.progress * 100).toInt()}%"
         ModelSetup.Failed -> "Voice wake setup didn’t finish — tap the mic to talk"
-        ModelSetup.Idle -> null
+        ModelSetup.Idle -> handsFreeText(handsFree)
     }
     if (text != null) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -233,6 +236,18 @@ private fun WakeSetupIndicator() {
                 textAlign = TextAlign.Center,
             )
         }
+    }
+}
+
+/** What the idle home says about hands-free: nothing unless it's deaf, then why. */
+private fun handsFreeText(status: HandsFreeStatus): String? = when (status) {
+    HandsFreeStatus.Ok -> null
+
+    is HandsFreeStatus.Deaf -> when (status.reason) {
+        DeafReason.ANCHOR_LOST ->
+            "“Hey Jarvis” can’t hear with another app in front: the corner window is gone — Jarvis will put it back"
+
+        DeafReason.MIC_SILENCED -> "“Hey Jarvis” can’t hear: the Portal is silencing the mic — tap the mic to talk"
     }
 }
 

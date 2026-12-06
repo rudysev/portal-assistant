@@ -6,11 +6,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  repository_dispatch:
-    types: [portal-commons-green]
 
-# A pull request runs every check: shellcheck, build-health, and `check` (unit tests, Android Lint, detekt, ktlint).
-# A push to main, a dispatch or a manual run only builds and runs the unit tests. Branch protection on main
+# A pull request runs every check: shellcheck, build-health, and `check` (unit tests, Android Lint, detekt, ktlint),
+# for :app and the in-repo :commons and :commons-android modules.
+# A push to main or a manual run only builds and runs the unit tests. Branch protection on main
 # requires the shellcheck, build-health and build jobs, so their names must stay stable.
 jobs:
   # Lints every shell script (*.sh, *.command, .githooks/*) with the runner's preinstalled shellcheck and the
@@ -28,18 +27,8 @@ jobs:
   build-health:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: portal-assistant
     steps:
       - uses: actions/checkout@v7
-        with:
-          path: portal-assistant
-      - uses: actions/checkout@v7
-        with:
-          repository: ${{ github.repository_owner }}/portal-commons
-          ref: main
-          path: portal-commons
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -49,19 +38,8 @@ jobs:
 
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: portal-assistant
     steps:
-      # settings.gradle.kts does includeBuild("../portal-commons"), so commons is checked out as a sibling.
       - uses: actions/checkout@v7
-        with:
-          path: portal-assistant
-      - uses: actions/checkout@v7
-        with:
-          repository: ${{ github.repository_owner }}/portal-commons
-          ref: main
-          path: portal-commons
       - uses: actions/setup-java@v6
         with:
           distribution: temurin

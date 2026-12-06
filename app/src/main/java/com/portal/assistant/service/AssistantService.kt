@@ -8,12 +8,12 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.portal.assistant.PipAnchorActivity
 import com.portal.assistant.conversation.AssistantEngine
 import com.portal.assistant.conversation.Conversation
 import com.portal.assistant.conversation.ConversationHub
@@ -31,18 +31,18 @@ import com.portal.commons.DebugLog
 import java.io.File
 
 /**
- * Resident foreground service that (a) **stays warm** so the portal-wake hand-off doesn't pay a cold
- * process spawn, and (b) hosts one [AssistantEngine] conversation on demand.
+ * Resident foreground service that (a) **stays warm** so a wake doesn't pay a cold process spawn, (b) hosts
+ * Foreground wake, and (c) hosts one [AssistantEngine] conversation on demand.
  *
  * **Why resident.** Measurement showed the dominant "hey jarvis" → orange-bar latency was the *cold*
- * start of this process after the wake fired. A warm process makes the same hand-off far faster. So this
+ * start of this process after the wake fired. A warm process starts the conversation far faster. So this
  * service is started at boot ([AssistantBootReceiver]) and after each conversation it returns to
  * **standby** (mic released, no bar) instead of `stopSelf` —
  * keeping the JVM/classes resident for the next wake. [START_STICKY] re-warms it if the system kills it.
  *
  * **Mic discipline is unchanged.** Standby holds NO mic and shows NO bar; the mic is acquired only while a
- * conversation is live (the engine owns it) and released the instant the conversation ends, so portal-wake
- * reclaims by *detecting* it's free (no done-signal). The orange bar is up only during LISTENING.
+ * conversation is live (the engine owns it) and released the instant the conversation ends, so Foreground wake
+ * can re-arm. The orange bar is up only during LISTENING.
  */
 class AssistantService : Service() {
 
@@ -50,8 +50,9 @@ class AssistantService : Service() {
     // the conversation and shows the notification; the host owns the rules (see ConversationHostTest).
     private lateinit var conversationHost: ConversationHost
 
-    // Foreground wake: gen2 "hey jarvis" while the app is on screen (gen1 is portal-wake's). This service only forwards
-    // what happened; the module owns the detector, the model download and the retry rules.
+    // Foreground wake: "hey jarvis" while Jarvis counts as foreground (main screen or PiP anchor), on every Portal.
+    // This service only forwards what happened; the module owns the detector, the model download, the retry rules
+    // and when to ask for the anchor.
     private lateinit var foregroundWake: ForegroundWake
 
     @Volatile private var prewarmed = false
@@ -70,7 +71,7 @@ class AssistantService : Service() {
         LocationProvider.refreshIfStale(applicationContext)
         val mainHandler = Handler(Looper.getMainLooper())
         foregroundWake = ForegroundWake(
-            supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
+            handsFree = AppPrefs.handsFreeEnabled(applicationContext),
             micPermitted = {
                 checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             },
@@ -85,8 +86,11 @@ class AssistantService : Service() {
             },
             main = { task -> mainHandler.post(task) },
             later = { delayMs, task -> mainHandler.postDelayed(task, delayMs) },
-            onWake = { wakeId -> conversationHost.start(Trigger.WakeWord(wakeId)) },
+            onWake = { conversationHost.start(Trigger.WakeWord) },
             onSetup = WakeSetupStatus::set,
+            onHandsFreeStatus = WakeSetupStatus::set,
+            pinAnchor = { PipAnchorActivity.pin(applicationContext) },
+            unpinAnchor = PipAnchorActivity::unpin,
         )
         conversationHost = ConversationHost(
             buildConversation = ::buildConversation,
@@ -116,9 +120,16 @@ class AssistantService : Service() {
 
             ACTION_BACKGROUND -> foregroundWake.backgrounded()
 
-            else -> { // boot / sticky restart
+            ACTION_ANCHOR_SHOWN -> foregroundWake.anchorVisibilityChanged(visible = true)
+
+            ACTION_ANCHOR_HIDDEN -> foregroundWake.anchorVisibilityChanged(visible = false)
+
+            ACTION_HANDS_FREE -> foregroundWake.handsFreeChanged(AppPrefs.handsFreeEnabled(applicationContext))
+
+            else -> { // boot / install / app start / sticky restart
                 DebugLog.log("AssistantService standby (resident, warm)")
                 prewarm()
+                foregroundWake.standby() // pins the PiP anchor unless it's already visible
             }
         }
         return START_STICKY // stay resident across kills so the next wake hits a warm process
@@ -134,8 +145,8 @@ class AssistantService : Service() {
     /**
      * One conversation for the host, built per trigger. Which backend + how it authenticates is resolved in one place
      * ([Backends.resolve]), read per conversation so a change in Settings → Backend applies on the next turn with no
-     * restart. A foreground tap opens the mic immediately; portal-wake yields by detecting our recording (no broadcast
-     * needed). On a wake trigger portal-wake has already paused for the handoff.
+     * restart. Foreground wake has already paused its detector (the host's conversationStarting) before the
+     * conversation opens the mic.
      */
     private fun buildConversation(onEnded: () -> Unit): Conversation {
         val backendChoice = Backends.resolve(applicationContext)
@@ -204,6 +215,9 @@ class AssistantService : Service() {
         const val ACTION_STANDBY = "com.portal.assistant.action.STANDBY"
         const val ACTION_FOREGROUND = "com.portal.assistant.action.FOREGROUND"
         const val ACTION_BACKGROUND = "com.portal.assistant.action.BACKGROUND"
+        const val ACTION_ANCHOR_SHOWN = "com.portal.assistant.action.ANCHOR_SHOWN"
+        const val ACTION_ANCHOR_HIDDEN = "com.portal.assistant.action.ANCHOR_HIDDEN"
+        const val ACTION_HANDS_FREE = "com.portal.assistant.action.HANDS_FREE"
 
         private const val CHANNEL_ID = "assistant_listening"
         private const val NOTIFICATION_ID = 1001
@@ -232,6 +246,23 @@ class AssistantService : Service() {
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, AssistantService::class.java).setAction(ACTION_BACKGROUND),
+            )
+        }
+
+        /** The PiP anchor became visible or stopped being visible — call from its `onStart` / `onStop`. */
+        fun onAnchorVisibility(context: Context, visible: Boolean) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, AssistantService::class.java)
+                    .setAction(if (visible) ACTION_ANCHOR_SHOWN else ACTION_ANCHOR_HIDDEN),
+            )
+        }
+
+        /** The hands-free setting changed (already saved in [AppPrefs]): Foreground wake reads it now. */
+        fun onHandsFreeChanged(context: Context) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, AssistantService::class.java).setAction(ACTION_HANDS_FREE),
             )
         }
 

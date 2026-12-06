@@ -14,8 +14,8 @@ class TriggerExtrasTest {
     private fun extrasWithout(trigger: Trigger, value: String) =
         TriggerExtras.encode(trigger).filterValues { it != value }
 
-    @Test fun aWakeWordKeepsItsWakeId() {
-        assertEquals(Trigger.WakeWord("w-42"), roundTrip(Trigger.WakeWord("w-42")))
+    @Test fun aWakeWordRoundTrips() {
+        assertEquals(Trigger.WakeWord, roundTrip(Trigger.WakeWord))
     }
 
     @Test fun aMicTapRoundTrips() {
@@ -34,10 +34,6 @@ class TriggerExtrasTest {
     @Test fun anUnknownTriggerKindDecodesToNull() {
         val extras = TriggerExtras.encode(Trigger.MicTap).mapValues { "telepathy" }
         assertNull(TriggerExtras.decode(extras::get))
-    }
-
-    @Test fun aWakeWordWithoutItsWakeIdDecodesToNull() {
-        assertNull(TriggerExtras.decode(extrasWithout(Trigger.WakeWord("w-42"), value = "w-42")::get))
     }
 
     @Test fun aSuggestionChipWithoutTextDecodesToNull() {

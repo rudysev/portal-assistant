@@ -11,9 +11,9 @@ package com.portal.assistant.audio
  * samples up brings distant speech into the transcribable range. In a quiet room this preserves SNR
  * (voice and faint noise scale together).
  *
- * This is safe here precisely because it's the *conversation* stream — unlike portal-wake's always-on
- * *wake* capture, which must reach the engine unprocessed: its *silenced* capture loss (portal-commons `GLOSSARY.md`)
- * looks for a silenced mic's exact zeros, and AGC or noise processing would turn them into noise and hide it.
+ * This is safe here precisely because it's the *conversation* stream — unlike foreground wake's *wake* capture,
+ * which must reach the engine unprocessed: its *silenced* capture loss (`GLOSSARY.md`, ADR 0002) looks for a
+ * silenced mic's exact zeros, and AGC or noise processing would turn them into noise and hide it.
  *
  * Pure (no Android, no I/O) so it is unit-tested.
  */

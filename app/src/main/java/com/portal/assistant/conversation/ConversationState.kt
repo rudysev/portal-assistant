@@ -3,14 +3,14 @@ package com.portal.assistant.conversation
 /**
  * The conversation as a **pure state machine** — `reduce(state, event) -> (state, actions)` with no
  * Android, no I/O, no threads — so the tricky event orderings are exhaustively unit-testable (the same
- * pattern as portal-wake's `WakeMatcher` / `HandoffRecovery`). The impure [AssistantEngine] runs this
+ * pattern as `:commons`' `WakeMatcher`). The impure [AssistantEngine] runs this
  * on one Handler thread: every callback (backend, PcmPlayer, timers) becomes an [Event] posted to
  * that thread, so there are no locks and no races — which is what lets us delete the reference app's
  * CAS latch.
  *
  * Phases: [Phase.CONNECTING] (opening the socket) → [Phase.LISTENING] (mic streaming to the model) →
  * [Phase.SPEAKING] (model's audio playing, mic muted = half-duplex) → back to LISTENING for a follow-up
- * or [Phase.ENDED] (release the mic; portal-wake reclaims by detection). ENDED is terminal.
+ * or [Phase.ENDED] (release the mic; wake re-arms). ENDED is terminal.
  *
  * **Race-free turn end.** A turn is over only when BOTH the server said `turnComplete` AND the player
  * has drained AND all tool calls have received responses ([ConversationState.turnComplete] &&

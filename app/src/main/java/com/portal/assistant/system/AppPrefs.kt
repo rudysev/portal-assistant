@@ -67,6 +67,10 @@ object AppPrefs {
     // On by default: an absent key means on.
     const val KEY_LISTENING_TONE = "sounds_listening_tone"
 
+    // Hands-free — whether Foreground wake listens for "hey jarvis" and keeps the PiP anchor pinned (Settings →
+    // Hands-free). On by default: an absent key means on. Read by the service, never by a tool.
+    const val KEY_HANDS_FREE = "hands_free"
+
     fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
@@ -133,6 +137,14 @@ object AppPrefs {
     /** Turn the Listening tone on or off (applies to the next conversation). */
     fun setListeningToneEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit { putBoolean(KEY_LISTENING_TONE, enabled) }
+    }
+
+    /** Whether hands-free "hey jarvis" (with its PiP anchor) is on; true unless the user turned it off. */
+    fun handsFreeEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_HANDS_FREE, true)
+
+    /** Turn hands-free on or off; the caller then tells the service, which applies it at once. */
+    fun setHandsFreeEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit { putBoolean(KEY_HANDS_FREE, enabled) }
     }
 
     /** The user's stored Gemini API key, trimmed, or null if unset/blank. The injection site

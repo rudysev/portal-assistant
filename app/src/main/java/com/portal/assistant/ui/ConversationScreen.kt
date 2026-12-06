@@ -377,7 +377,17 @@ private fun ListeningOrb(phase: ConversationHub.UiPhase, audioLevel: StateFlow<F
         glow = LISTENING_GLOW_MIN + LISTENING_GLOW_RANGE * clamped
     }
 
-    Canvas(modifier = Modifier.size(200.dp).scale(scale)) {
+    Orb(Modifier.size(200.dp).scale(scale), glow)
+}
+
+/**
+ * The Orb's drawing: the Accent glow at [glow] alpha around an OrangeLight→Accent disc, within the smaller dimension
+ * of [modifier]'s bounds. At the default glow it's the Orb at rest — no audio, no animation — the look the PiP anchor
+ * shows.
+ */
+@Composable
+internal fun Orb(modifier: Modifier = Modifier, glow: Float = LISTENING_GLOW_MIN) {
+    Canvas(modifier = modifier) {
         drawAccentGlow(glow)
         val innerR = size.minDimension * 0.26f
         drawCircle(

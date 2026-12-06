@@ -11,7 +11,7 @@ import org.json.JSONObject
  * reported as `{"action", "app"}` and a final turn; an unknown action, missing session access, nothing playing or no
  * session supporting the action is an error and leaves the conversation open.
  *
- * Makes "pause" / "stop" outlast the **hush** (ADR 0001): while [hush] is held the music is already quiet, so a pause
+ * Makes "pause" / "stop" outlast the **hush**: while [hush] is held the music is already quiet, so a pause
  * first asks the hush to keep it paused after the lift (a focus escalation, never a session `pause()` first). Granted,
  * it reports `{"action": "pause"}` with no session call (no session access needed) and is a final turn; denied or with
  * no hush held, the pause goes to the session.

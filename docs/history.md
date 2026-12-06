@@ -24,26 +24,34 @@
   `portal.end_conversation` makes the current turn end the conversation instead of re-listening.
 - **Gemini 4 replaces Gemini 3.8.** (2026-12-03) Settings → Model offers Gemini 2.5 (default) and
   Gemini 4 (`gemini-4-live`); a saved `gemini-3.8-live` falls back to Gemini 2.5. Same lookups as 3.8
-  (Weather, Web search with the Search key; no Google Search, see ADR 0002's addendum). No wire changes: setup sends
+  (Weather, Web search with the Search key; no Google Search). No wire changes: setup sends
   no `thinking_level`, so Gemini 4 runs its fast default mode, which Google says keeps 3.8's `turnComplete` and
   function-calling lifecycle. Device-checked on a gen2 on 2026-12-03 (`.scratch/gemini-4/issues/01`): same frames and
   tool-turn lifecycle as 3.8, all lookups and tools work, so it shipped without the "(Alpha)" mark it started with.
+- **One app, hands-free through a PiP anchor.** (2026-12) Current Meta firmware on gen1 silences the mic of any app
+  without a visible activity, as gen2 already did, so portal-wake (no activity) went deaf and "hey jarvis" stopped
+  working. Jarvis now listens for "hey jarvis" itself on every Portal (**foreground wake**, until then gen2-only and
+  only with the main screen in front) and keeps the **PiP anchor** pinned so it counts as foreground with another app
+  in front; a **Hands-free** switch in Settings turns both off, and deaf is shown on the idle home. The portal-wake
+  hand-off (`WakeHandoffReceiver`, the wake contract) is gone, portal-commons is imported as the `:commons` and
+  `:commons-android` modules with its history, and the installer removes portal-wake. Until then the repo built
+  against a sibling portal-commons checkout and was pinned, with portal-wake, in a portal-apps workspace; those repos
+  are no longer developed. See ADR 0004.
 
 ## Known limitations
 
 - **First-query clip**: the connect buffer (in `MicGate`) now recovers speech
   spoken while the socket is connecting on a **voice** query (wake or tap), so the foreground tap path
   ("Connecting…" on screen) keeps its opening words. (A tapped chip is a text query, so it doesn't buffer.)
-  But a one-breath *wake* "hey jarvis what's the weather" is **not** fixed by it: portal-wake
-  gates on "hey jarvis" as a discrete phrase, so a swoop never triggers the hand-off and the assistant never
+  But a one-breath *wake* "hey jarvis what's the weather" is **not** fixed by it: the wake detector
+  gates on "hey jarvis" as a discrete phrase, so a swoop never wakes and the conversation never
   starts — the buffer can only help conversations that actually began. Don't mis-attribute the swoop to
   server VAD tuning or to the buffer.
-- **Two persistent notifications**: the assistant's resident standby service and portal-wake each show a
-  low-importance foreground-service notification — the accepted cost of staying warm (a plain background
-  service would be evicted and cold-start again).
+- **A persistent notification and a corner window**: the resident standby service shows a low-importance
+  foreground-service notification — the accepted cost of staying warm (a plain background service would be
+  evicted and cold-start again) — and, with hands-free on, the PiP anchor sits in the bottom-right corner: the
+  cost of hearing "hey jarvis" with another app in front (ADR 0004).
 - **Room distance** relies on `MIC_GAIN` (sideloaded apps get only the handset mic). Works at ~4 m.
-- **tap-to-talk churns** with portal-wake (both use `VOICE_RECOGNITION`); fine when portal-wake isn't
-  running. Our own app → low priority (`#8`); a future explicit yield.
 - **Transcript markdown is reduced to plain text**, not rendered — deliberate (it must stay word-sliceable
   for the paced reveal, and it's a spoken-answer transcript). A stray literal `*` in an answer is dropped;
   accepted.
@@ -54,7 +62,9 @@ The Gemini Live client (now `GeminiWireFormat` on the shared transport), `PcmPla
 were adapted from `portal-gemini-chat` (proven on-device), then **simplified**: no tools/skills, and a
 **per-conversation** Live connection (the reference's persistent socket forced session-recycle/stale-guard
 machinery + ~10 timers + a CAS latch — all dropped). `ConversationState`, `AssistantEngine`, and `PcmGain`
-are new here. `PcmLevel`/`DebugLog` live in `portal-commons`; the wake contract is portal-wake's.
+are new here. The `:commons` and `:commons-android` modules (capture, `PcmLevel`, `DebugLog`, the Vosk wake engine)
+were the portal-commons repo, shared with portal-wake until the one-app move; `git log --follow` reaches their
+history.
 
 
 ## API key provisioning
@@ -92,6 +102,5 @@ The **Search key** (the user's own free Tavily key for Web search on a model wit
 key, backend, or local-host change in Settings applies on the next turn with no restart. The idle home shows
 an "Add your Gemini API key" nudge when Gemini is selected and neither source has a key; Local shows a host
 address nudge instead. (Note: clipboard "Paste" was dropped — Android clipboards are per-device, so copying a
-key on a laptop can't reach the Portal.) Needs `portal-wake` installed/running to
-be triggered by "hey jarvis" — or tap **Tap to talk** in the app to start a turn directly (foreground).
+key on a laptop can't reach the Portal.)
 

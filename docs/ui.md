@@ -13,7 +13,9 @@
     `Trigger.SuggestionChip`'s text becomes the opening's `firstText`. On a model without Google Search with no
     Search key (pure `ui/showsSearchKeyNudge`: asks `Lookup.decide` whether a key would add Web search, so Gemini
     only), a quiet accent "Add a search key …" line under the
-    chips opens Settings.
+    chips opens Settings. A quiet setup line (fed by `wake/WakeSetupStatus`) shows the wake model download
+    ("Setting up voice wake… n%", or that it didn't finish) and, once set up, says when hands-free is **deaf** and
+    why: the corner window is gone, or the Portal is silencing the mic.
   - **Connecting / listening (pre-transcript):** a center-stage `ConversationStatus` — a large cross-faded
     "Connecting…/Listening…" word above a reactive `ListeningOrb` (indeterminate pulse while connecting; mic-
     level scaling while listening). The orb is the sole audio-reactive element here, so the bottom bar shows
@@ -24,6 +26,11 @@
     fills the model's pre-output gap (Search/tool latency). Model markdown is stripped to plain prose
     (`conversation/Markdown.strip`, applied by `Transcript` to each Jarvis delta) so the spoken-answer transcript
     reads cleanly.
+
+  **PiP anchor:** `PipAnchorActivity` draws only the resting `Orb` (`ui/Orb`, shared with `ListeningOrb`) on a dark
+  background in the picture-in-picture window; it has no controls. Expanding it opens the main screen; a close from
+  the PiP menu, where the firmware offers one, is a dismiss. Neither the gen1 nor the gen2 PiP menu has a close
+  button (gen1 drags don't dismiss either), so there the Hands-free switch is the way to remove it (see `docs/architecture.md` and ADR 0004).
 
   **Active timers** render as live countdown cards above the content in any state (`TimerCards`, fed by the
   process-wide `conversation/tools/TimerStore`; ✕ to cancel). **Failures** (offline / couldn't-connect /
@@ -46,13 +53,15 @@
   typed." — pure `LocationNotice.afterSave`; on reopen a matched override shows "Found <place>." again
   (`LocationNotice.stored`); Clear, shown while an override is stored, removes it with its match, refills the
   detected label and says weather uses the network's location; with the linked "Weather data by Open-Meteo.com" credit beneath it; the link does nothing if no browser
-  can open it), default-music-app picker, external-tool toggles (shared `SettingsSwitchRow`).
+  can open it), a **Hands-free** section (`HandsFreeSection` in `SettingsComponents.kt`: one "Listen for “hey
+  Jarvis”" switch, `AppPrefs.handsFreeEnabled`, default on, applied at once through
+  `AssistantService.onHandsFreeChanged` — off releases the wake mic and removes the PiP anchor), default-music-app
+  picker, external-tool toggles (shared `SettingsSwitchRow`).
 
   The Activity binds to the live conversation via the process-singleton `conversation/ConversationHub`: the
   engine publishes `session: StateFlow<ConversationSession>` (id, phase, turns) + a high-frequency
   `audioLevel` + a transient `notice`; the orange bar is gated by `ui/UiVisibility.inForeground` (a separate
-  seam, not on the transcript bus). portal-wake yields to a foreground tap by *detecting* our recording (no
-  broadcast). **Session entry model:** the foreground **mic** *continues* the on-screen conversation (resume —
+  seam, not on the transcript bus). **Session entry model:** the foreground **mic** *continues* the on-screen conversation (resume —
   replays recent turns via `ResumeContext.withHistory`, bounded by `ConversationOpening.RESUME_MAX_CHARS`); a
   tapped **chip** or the top-right **"+"** starts a **new** conversation; a **"hey jarvis"** wake always starts
   **fresh**. Resume is gated to the mic tap (`Trigger.MicTap`, decided by `ConversationOpening`). A finished transcript **stays
