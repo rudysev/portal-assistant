@@ -179,6 +179,22 @@ class ForegroundWakeTest : ForegroundWakeFixture() {
         assertTrue(handsFree.isEmpty())
     }
 
+    @Test fun anAnchorExpandedIntoTheMainScreenIsNotDeafWhicheverReportLandsFirst() {
+        model.installed = true
+        val wake = foregroundWake()
+        wake.anchorVisibilityChanged(visible = true)
+
+        // Expanding: on a gen2 the anchor's stop came before the main screen's resume in 2 runs of 3
+        wake.anchorVisibilityChanged(visible = false)
+        wake.foregrounded()
+
+        assertEquals(HandsFreeStatus.Ok, handsFree.lastOrNull() ?: HandsFreeStatus.Ok) // the main screen listens
+        later.runAll()
+        assertEquals(0, pins) // and the re-pin still waits for the user to leave it
+        wake.backgrounded()
+        assertEquals(1, pins)
+    }
+
     @Test fun anAskTheAnchorNeverAnswersCountsAsALossAfterTheDelay() {
         val wake = foregroundWake()
         wake.standby() // e.g. the start was blocked: nothing ever reports the anchor

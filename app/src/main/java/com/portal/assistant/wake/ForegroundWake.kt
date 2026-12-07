@@ -18,7 +18,7 @@ import java.util.concurrent.Executor
  * While hands-free is on it asks for the anchor whenever it isn't visible and the main screen isn't in front: at
  * [standby], on leaving the main screen, and after a loss — after a delay that backs off on repeated losses, up to a
  * cap. An ask the anchor doesn't answer within the re-pin delay counts as a loss too. Away from the main screen a loss
- * is reported as deaf until the anchor shows again. Hands-free off releases the mic,
+ * is reported as deaf until the anchor shows again or the main screen comes back. Hands-free off releases the mic,
  * removes the anchor and stops asking. It may arm only when hands-free is on, not given up, counting as foreground,
  * not in a conversation and the mic is permitted; it pauses the detector when Jarvis stops counting as foreground.
  * Arming downloads the model first if it isn't installed (once at a time, skipped quietly offline); the detector is
@@ -145,11 +145,14 @@ class ForegroundWake(
 
     /**
      * The main screen was resumed. The user came back to Jarvis: the anchor's backoff starts afresh, so a later loss
-     * waits only the base delay again.
+     * waits only the base delay again, and a lost anchor isn't deaf any more (the main screen listens; leaving it asks
+     * for the anchor). Expanding the anchor reports its stop before or after this resume, either order on a gen2.
      */
     fun foregrounded() {
         anchorLosses = 0
+        anchorDeaf = false
         foregroundChanged { onScreen = true }
+        reportHandsFree()
     }
 
     /**

@@ -303,7 +303,8 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as `:commons`' 
   at once. A wake word heard while asleep starts the conversation voice only: nothing turns the screen on (by
   choice, verified on gen1 Dec 2026), so its orange bar shows on a dark screen. A capture loss goes to `CaptureDropRetry` (one retry after `CAPTURE_DROP_RETRY_MS`; not granted
   waits for the next arm). Deaf (`HandsFreeStatus.Deaf`): `ANCHOR_LOST` from the first loss away from the main screen until
-  the anchor shows again; `MIC_SILENCED` for a silenced loss the retry couldn't recover while foreground, until the
+  the anchor shows again or the main screen is resumed (expanding the anchor reports its stop before or after that
+  resume, either order on a gen2); `MIC_SILENCED` for a silenced loss the retry couldn't recover while foreground, until the
   next arm. Hands-free off clears both. `ForegroundWakeTest` drives it with a scripted model store, a recording
   detector and hand-stepped executors.
 - `PipAnchorActivity` — the anchor itself: `singleInstance`, its own `taskAffinity`, `excludeFromRecents`,
