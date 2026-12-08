@@ -142,6 +142,40 @@ class ConversationHostTest {
         assertFalse(host.live)
     }
 
+    @Test fun aCallEndsTheLiveConversationAndReturnsToStandby() {
+        host.start(Trigger.MicTap)
+        log.clear()
+
+        host.callChanged(inCall = true)
+
+        assertEquals(listOf("stop", "active=false", "wake ended"), log)
+        assertFalse(host.live)
+    }
+
+    @Test fun aTriggerDuringACallIsRefusedWithoutTouchingTheMic() {
+        host.callChanged(inCall = true)
+
+        host.start(Trigger.MicTap)
+
+        assertEquals(listOf("notice(${ConversationHost.ON_A_CALL})"), log)
+        assertFalse(host.live)
+    }
+
+    @Test fun aTriggerAfterTheCallEndsStartsAConversation() {
+        host.callChanged(inCall = true)
+        host.callChanged(inCall = false)
+
+        host.start(Trigger.WakeWord)
+
+        assertTrue(host.live)
+    }
+
+    @Test fun aCallWithNoConversationChangesNothing() {
+        host.callChanged(inCall = true)
+
+        assertEquals(emptyList<String>(), log)
+    }
+
     @Test fun closingStopsTheConversationWithoutReturningToStandby() {
         host.start(Trigger.MicTap)
         log.clear()

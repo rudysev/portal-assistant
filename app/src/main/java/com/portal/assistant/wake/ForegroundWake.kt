@@ -12,7 +12,7 @@ import java.util.concurrent.Executor
  * mic of an app with no visible activity, on gen2 and on current gen1 firmware alike). Owns the whole lifecycle: the
  * [Detector], the one-time [WakeModelStore] download, the setup status, the retry/give-up rules and asking for the
  * anchor through [pinAnchor] (and away through [unpinAnchor]). The host only tells it what happened (main screen and
- * anchor visibility, sleep, standby, the hands-free setting, conversations, close) and gets a wake back through
+ * anchor visibility, sleep, standby, the hands-free setting, calls, conversations, close) and gets a wake back through
  * [onWake] and deafness through [onHandsFreeStatus].
  *
  * While hands-free is on it asks for the anchor whenever it isn't visible and the main screen isn't in front: at
@@ -20,7 +20,8 @@ import java.util.concurrent.Executor
  * cap. An ask the anchor doesn't answer within the re-pin delay counts as a loss too. Away from the main screen a loss
  * is reported as deaf until the anchor shows again or the main screen comes back. Hands-free off releases the mic,
  * removes the anchor and stops asking. It may arm only when hands-free is on, not given up, counting as foreground,
- * not in a conversation and the mic is permitted; it pauses the detector when Jarvis stops counting as foreground.
+ * not in a conversation or a call, and the mic is permitted; it pauses the detector when Jarvis stops counting as
+ * foreground or a call starts.
  * Arming downloads the model first if it isn't installed (once at a time, skipped quietly offline); the detector is
  * built on the first arm and kept, paused not closed, between arms so re-arming is instant. Giving up — after
  * [MAX_MODEL_DOWNLOAD_ATTEMPTS] failed downloads, or a model that still won't load after one fresh copy — lasts for
@@ -59,6 +60,7 @@ class ForegroundWake(
     private var onScreen = false
     private var anchorVisible = false
     private var inConversation = false
+    private var inCall = false // a phone or video call is ringing or active: the call owns the mic
     private var closed = false
     private var detector: Detector? = null
     private var downloading = false
@@ -87,7 +89,7 @@ class ForegroundWake(
     // Jarvis counts as foreground: the main screen is resumed or the PiP anchor is visible, or one of them was when
     // the Portal fell asleep (the sleeping stack stops it, but the Portal keeps the mic of a UID foreground at sleep).
     private val countsAsForeground get() = onScreen || anchorVisible || heldAsleep
-    private val mayArm get() = !closed && handsFree && !gaveUp && countsAsForeground && !inConversation
+    private val mayArm get() = !closed && handsFree && !gaveUp && countsAsForeground && !inConversation && !inCall
 
     // Asking while the anchor is visible would expand it; asking over the main screen would push the main screen
     // behind the anchor's task (and the user doesn't need it there): leaving the main screen asks instead. Asking
@@ -211,6 +213,23 @@ class ForegroundWake(
         when {
             countsAsForeground && !was -> armIfAllowed()
             !countsAsForeground && was -> pauseDetector()
+        }
+    }
+
+    /**
+     * A call (phone or video, ringing or active) started or ended. A call always wins the mic: while one is on, the
+     * detector is paused and nothing arms it; when it ends, it re-arms if allowed. Not deafness: the user is on a
+     * call, and the hands-free status doesn't change.
+     */
+    fun callChanged(inCall: Boolean) {
+        if (inCall == this.inCall) return
+        this.inCall = inCall
+        if (inCall) {
+            DebugLog.log("call started → wake mic released")
+            pauseDetector()
+        } else {
+            DebugLog.log("call ended → wake may re-arm")
+            armIfAllowed()
         }
     }
 

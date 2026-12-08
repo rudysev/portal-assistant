@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -64,6 +65,30 @@ class AssistantService : Service() {
     // Only its broadcasts say it's showing; the screen state is read live from PowerManager.
     private var dreaming = false
 
+    private lateinit var mainHandler: Handler
+    private var inCall = false
+
+    /**
+     * The call watch: a phone or video call (ringing or active) puts the audio mode off `MODE_NORMAL`; a Messenger
+     * call on a Portal sets IN_COMMUNICATION and IN_CALL while it's on and NORMAL at its end (gen1 `dumpsys audio`).
+     * API 28 has no audio-mode-change callback (`OnModeChangedListener` is API 31), so the mode is read every
+     * [CALL_POLL_MS], as portal-wake did. Without it the wake mic, or a live conversation, held the mic through calls.
+     */
+    private val callWatch = object : Runnable {
+        override fun run() {
+            syncCall()
+            mainHandler.postDelayed(this, CALL_POLL_MS)
+        }
+    }
+
+    private fun syncCall() {
+        val now = getSystemService(AudioManager::class.java).mode != AudioManager.MODE_NORMAL
+        if (now == inCall) return
+        inCall = now
+        foregroundWake.callChanged(now) // release the wake mic first …
+        conversationHost.callChanged(now) // … then end a live conversation (its end can't re-arm wake mid-call)
+    }
+
     private val sleepReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
@@ -86,7 +111,7 @@ class AssistantService : Service() {
         // "hey jarvis what's the weather" as the FIRST trigger after install (which arrives via ACTION_START,
         // not the standby branch that runs prewarm) still has a location to inject. Async + self-guarding.
         LocationProvider.refreshIfStale(applicationContext)
-        val mainHandler = Handler(Looper.getMainLooper())
+        mainHandler = Handler(Looper.getMainLooper())
         foregroundWake = ForegroundWake(
             handsFree = AppPrefs.handsFreeEnabled(applicationContext),
             micPermitted = {
@@ -130,6 +155,7 @@ class AssistantService : Service() {
             },
         )
         syncSleep()
+        callWatch.run() // reads the mode now, then every CALL_POLL_MS for the service's life
     }
 
     /**
@@ -177,6 +203,7 @@ class AssistantService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         unregisterReceiver(sleepReceiver)
+        mainHandler.removeCallbacks(callWatch)
         conversationHost.close() // stop any conversation, without the standby notification update
         foregroundWake.close() // tear down the resident wake detector (releases its model)
         DebugLog.log("AssistantService destroyed → mic released")
@@ -249,6 +276,10 @@ class AssistantService : Service() {
     }
 
     companion object {
+        // How often the call watch reads the audio mode: portal-wake's stand-down poll, used on gen1 for months. A call
+        // gets the mic at most this late; each read is one cheap getter on the main thread.
+        private const val CALL_POLL_MS = 250L
+
         const val ACTION_START = "com.portal.assistant.action.START"
         const val ACTION_STOP = "com.portal.assistant.action.STOP"
         const val ACTION_NEW_CONVERSATION = "com.portal.assistant.action.NEW_CONVERSATION"

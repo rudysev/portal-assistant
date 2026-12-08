@@ -52,14 +52,15 @@ Pure reducer + thin I/O shell. Logic lives in pure, JVM-unit-tested classes; And
 | `tools/music/Music` | The four music tools behind two ports (`MediaSessions`, `MusicApps`). Owns their JSON, their final turn and the hush rules (pause = `Hush.keepPaused`; `now_playing` hushed = playing). |
 | `tools/AfterSpeech` + `DeferredToggle` | Effects that silence playback (mute, DND) fire at turn end, not on a delay. |
 | `ConversationHub` | Session/`audioLevel`/`notice` bridge to UI. Orange bar gated by `ui/UiVisibility.inForeground`. |
-| `wake/ForegroundWake` + `PipAnchorActivity` | Every foreground-wake rule in one class: arm/pause on "counts as foreground", model download, drop retry, asking for the PiP anchor (re-pin backoff), hands-free switch, deaf reporting. The anchor activity only enters PiP and reports its visibility. |
+| `wake/ForegroundWake` + `PipAnchorActivity` | Every foreground-wake rule in one class: arm/pause on "counts as foreground", model download, drop retry, asking for the PiP anchor (re-pin backoff), hands-free switch, pausing for calls, deaf reporting. The anchor activity only enters PiP and reports its visibility. |
 | `:commons` / `:commons-android` | Capture and wake modules (from portal-commons, history kept, packages `com.portal.commons*`): `PcmCapture` (capture requests, capture loss), `WakeMicEngine` (one Vosk wake detector for "hey jarvis"). Terms in `GLOSSARY.md`. |
 
 ## Hard rules
 
 - **Two conversation timers only**: no-speech and stall. Foreground wake's only delays are the capture drop retry and
-  the PiP anchor re-pin backoff (5 s doubling to 300 s) with its 10 s answer wait, each justified in `ForegroundWake`. Any new delay needs a
-  justification, not a guess.
+  the PiP anchor re-pin backoff (5 s doubling to 300 s) with its 10 s answer wait, each justified in `ForegroundWake`;
+  the service's only one is the 250 ms call watch (`AssistantService`). Any new delay needs a justification, not a
+  guess.
 - **Stall is arm-on-drain**, decided only by `stallDecision` (`StallDecision.kt`): arms when nothing plays and no
   tools run; cancels while audio flows. Audio is queued ahead of realtime, so keep the stall off transcript/
   generating events and off time-since-last-received-chunk — both cut long answers mid-sentence.
@@ -71,6 +72,8 @@ Pure reducer + thin I/O shell. Logic lives in pure, JVM-unit-tested classes; And
   unpins the anchor; deaf is reported, never silent.
 - **One mic slot**: Foreground wake pauses its detector before a conversation opens the mic and re-arms at its end.
   A conversation holds the mic only while live; keep `AudioRecord` open across turns (muted while SPEAKING).
+- **Calls always win** (audio mode not `MODE_NORMAL`, polled by the service's call watch): wake pauses, a live
+  conversation ends, triggers are refused until the call ends. Don't delete it as "hand-off code" (ADR 0004).
 - **Background trigger = orange bar only** (`RecordingOverlay`); the main screen opens only when the user opens it.
   Asleep it is voice only: never turn the screen on for a wake.
   The PiP anchor is the one exception to showing UI unasked: controlless, switchable off (ADR 0004; gen1 PiP has no close).

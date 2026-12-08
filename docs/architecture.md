@@ -127,7 +127,8 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as `:commons`' 
   checked on device.
 - `service/ConversationHost.kt` — the **service's own rules**, standby ↔ at most one conversation: a trigger while
   one is live starts nothing; a refused trigger posts its notice and re-arms wake (the engine never calls `onEnded`
-  on a refusal); the engine's own end, STOP and New conversation all return to standby (idle notification, re-arm
+  on a refusal); a call (`callChanged`, from the service's call watch) ends the live conversation and refuses
+  triggers with a notice until it's over; the engine's own end, STOP and New conversation all return to standby (idle notification, re-arm
   wake), New conversation clearing the transcript only after the synchronous stop. It holds the engine through the
   narrow `conversation/Conversation` port (`start`/`stop`), built per trigger by the service's factory
   (`Backends.resolve` + `AssistantEngine.create`), and reaches out through `ConversationWake` (`ForegroundWake`),
@@ -283,7 +284,8 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as `:commons`' 
   the local backend's `wss://` socket).
 - `wake/ForegroundWake.kt` — **Foreground wake** and the **PiP anchor**, every rule in one class (ADR 0004). Inputs
   from the service: main screen resumed/left, anchor shown/hidden, asleep/awake (`sleepChanged`), `standby()`, the
-  hands-free setting, conversation started/ended, `close`. Ports: `pinAnchor`/`unpinAnchor`, `onWake`, `onHandsFreeStatus` (deaf or not), the
+  hands-free setting, conversation started/ended, a call started/ended (`callChanged`, from the service's 250 ms
+  call watch on the audio mode; a call pauses the detector and nothing arms until it ends), `close`. Ports: `pinAnchor`/`unpinAnchor`, `onWake`, `onHandsFreeStatus` (deaf or not), the
   setup status, and the `io`/`main`/`later` executors. It arms (downloading the wake model first, once at a time,
   up to `MAX_MODEL_DOWNLOAD_ATTEMPTS`) only when hands-free is on, not given up, Jarvis counts as foreground (main
   screen or anchor visible), no conversation runs and the mic is permitted; it pauses when Jarvis stops counting as
@@ -305,7 +307,8 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as `:commons`' 
   waits for the next arm). Deaf (`HandsFreeStatus.Deaf`): `ANCHOR_LOST` from the first loss away from the main screen until
   the anchor shows again or the main screen is resumed (expanding the anchor reports its stop before or after that
   resume, either order on a gen2); `MIC_SILENCED` for a silenced loss the retry couldn't recover while foreground, until the
-  next arm. Hands-free off clears both. `ForegroundWakeTest` drives it with a scripted model store, a recording
+  next arm. Hands-free off clears both. A call is not deafness. `ForegroundWakeTest` (and `…AsleepTest`, `…CallTest`)
+  drives it with a scripted model store, a recording
   detector and hand-stepped executors.
 - `PipAnchorActivity` — the anchor itself: `singleInstance`, its own `taskAffinity`, `excludeFromRecents`,
   `supportsPictureInPicture`, not exported. It enters PiP once in its first `onResume` (16:9; size and corner are

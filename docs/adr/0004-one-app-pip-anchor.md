@@ -66,8 +66,12 @@ Jarvis is the only app, on every Portal.
 
 - **"Wake by device: gen1 = portal-wake hands off; gen2 = foreground-only"** is replaced by "Wake is our own, on every
   Portal": foreground wake, counting the PiP anchor as foreground.
-- **"No 'done' signal: portal-wake reclaims by detecting we stopped recording"** goes away. Nothing else wants the
-  mic: foreground wake pauses its own detector before a conversation opens the mic and re-arms at its end.
+- **"No 'done' signal: portal-wake reclaims by detecting we stopped recording"** goes away: foreground wake pauses its
+  own detector before a conversation opens the mic and re-arms at its end. **Calls still win** (amended Dec 2026):
+  the first cut deleted portal-wake's whole mic arbiter as hand-off code, and with it the call stand-down, so Jarvis
+  held the mic through Portal calls on gen1. The service's call watch (audio mode not `MODE_NORMAL`, read every
+  250 ms: API 28 has no mode-change callback) now pauses foreground wake and ends a live conversation, and triggers
+  are refused until the call ends. portal-wake's stand-down for other recording apps was not brought back.
 - **"Background trigger = orange bar only; the Activity opens only when the user opens it"** stays for the main
   screen. A wake from the background still shows only the orange bar. The PiP anchor shows without the user opening
   it, and that's acceptable because it is not the app: it has no controls and shows no conversation, it covers a
@@ -78,7 +82,7 @@ Jarvis is the only app, on every Portal.
   (proven on gen1 and gen2).
 - **"Two client timers only"** now names the conversation's timers. Foreground wake's capture drop retry and the
   anchor re-pin backoff (with the wait for an ask to be answered) are its only other delays, each justified where it
-  is defined.
+  is defined, plus the service's 250 ms call watch.
 
 ## Considered options
 
