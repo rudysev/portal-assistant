@@ -28,14 +28,16 @@ The installer will prompt you for it, but you can grab it first:
    "Always allow from this computer").
 5. **When prompted, paste your Gemini API key** and press Enter. The installer checks it
    with Google before saving.
-6. Wait for **"Done."** — open **Jarvis** from the Portal's app grid, or say
-   **"hey jarvis"**. On a **Gen 2** Portal (Android 10), "hey jarvis" works on its own while
-   Jarvis is on screen — no companion app. On a **Gen 1** Portal (Android 9), that hands‑free
-   trigger needs the companion **portal-wake** app.
+6. Wait for **"Done."** — say **"hey jarvis"** from any screen, or open **Jarvis** from the
+   Portal's app grid. A small Jarvis window sits in the bottom‑right corner: that's what lets
+   Jarvis hear "hey jarvis" while another app or the launcher is in front. No reboot needed.
 
 The installer does everything else automatically: it downloads Android's `adb` if you
 don't have it, downloads the app, installs it, grants the microphone and the other
-permissions, saves your key, and starts Jarvis warm in the background.
+permissions, saves your key, and starts Jarvis in the background with hands‑free "hey jarvis"
+on. Jarvis is the only app you need: if the older **portal-wake** app is on the Portal, the
+installer removes it (two apps would fight over the one microphone). On a Portal with Meta's
+built‑in **"Hey Alexa"** detector, it turns that detector off for the same reason.
 
 ## About the API key (important)
 
@@ -55,7 +57,9 @@ permissions, saves your key, and starts Jarvis warm in the background.
 
 ## To remove it
 
-Double-click **`Uninstall-Jarvis`** (`.command` on macOS, `.bat` on Windows).
+Double-click **`Uninstall-Jarvis`** (`.command` on macOS, `.bat` on Windows). If the installer
+turned Meta's "Hey Alexa" detector off, the uninstaller turns it back on; if it was already off
+for some other reason, it stays off.
 
 ## Notes & troubleshooting
 
@@ -65,11 +69,12 @@ Double-click **`Uninstall-Jarvis`** (`.command` on macOS, `.bat` on Windows).
 - **macOS "unidentified developer":** if double-clicking is blocked, right-click
   `Install-Jarvis.command` → **Open** → **Open**.
 - **"More than one device is connected":** unplug other Android devices and re-run.
-- **"hey jarvis" does nothing:** it depends on your Portal. On **Gen 2** (Android 10) "hey jarvis"
-  works on its own **only while Jarvis is on screen** (Android 10 silences a background mic) — when
-  it's in the background, tap **Tap to talk**. On **Gen 1** (Android 9) the hands-free wake word is
-  provided by the separate **portal-wake** app — install that too. Either way you can always open
-  Jarvis and tap **Tap to talk**.
+- **"hey jarvis" does nothing:** check that Jarvis's small corner window is showing. The Portal
+  only lets an app with a window on screen use the microphone, so without it Jarvis can't hear the
+  wake word. If you closed it, Jarvis puts it back after a short while; opening Jarvis once also
+  brings it back, and so does checking that hands‑free is on in **Jarvis → Settings**. You can
+  always open Jarvis and tap **Tap to talk**. `install.sh --status` (`-Status`) shows whether the
+  corner window is pinned.
 - **Advanced:** the scripts (`install.sh` / `install.ps1`) also accept `--local`
   (`-Local`) to install a locally built APK, `--key` (`-Key`) to re-enter the API key, `--search-key` (`-SearchKey`) to set only the Search key,
   plus `--uninstall` (`-Uninstall`) and `--status` (`-Status`). `--local` uses the repo's

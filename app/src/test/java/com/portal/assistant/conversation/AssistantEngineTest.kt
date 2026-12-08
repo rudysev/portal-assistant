@@ -50,7 +50,7 @@ class AssistantEngineTest {
     private val backend get() = backends.built.single()
 
     /** Open a conversation for [trigger] and bring it to LISTENING: the backend's Ready, delivered. */
-    private fun listening(trigger: Trigger = Trigger.WakeWord("jarvis")): AssistantEngine = engine().also {
+    private fun listening(trigger: Trigger = Trigger.WakeWord): AssistantEngine = engine().also {
         assertNull(it.start(trigger))
         emit(BackendEvent.Ready)
     }
@@ -74,7 +74,7 @@ class AssistantEngineTest {
     @Test fun aRefusedTriggerReturnsItsNoticeAndOpensNothing() {
         val conversation = engine(credential = "")
 
-        val refusal = conversation.start(Trigger.WakeWord("jarvis"))
+        val refusal = conversation.start(Trigger.WakeWord)
         conversation.stop()
 
         assertEquals("Jarvis isn’t set up yet — a Gemini API key is missing.", refusal?.notice)
@@ -89,7 +89,7 @@ class AssistantEngineTest {
 
     @Test fun aWakeStartsFreshEvenWithATranscriptOnScreen() {
         reads.onScreenTurns = listOf(Turn(Role.USER, "set a timer"), Turn(Role.MODEL, "Done."))
-        listening(Trigger.WakeWord("jarvis"))
+        listening(Trigger.WakeWord)
         emit(BackendEvent.InputTranscript("what's the weather"))
 
         assertEquals(listOf("fresh"), sink.starts)
@@ -108,14 +108,14 @@ class AssistantEngineTest {
     // ---- start order -----------------------------------------------------------------------------------------------
 
     @Test fun connectsBeforeOpeningTheMicAndStartsThePlayerLast() {
-        engine().start(Trigger.WakeWord("jarvis"))
+        engine().start(Trigger.WakeWord)
 
         assertEquals(listOf("connect", "hush start", "mic open", "player start"), log)
     }
 
     @Test fun theListeningTonePlaysAtTheMicOpenWhenTheOpeningSaysSo() {
         reads.listeningToneEnabled = true
-        engine().start(Trigger.WakeWord("jarvis"))
+        engine().start(Trigger.WakeWord)
 
         assertEquals(listOf("connect", "hush start", "mic open", "tone", "player start"), log)
     }
@@ -131,7 +131,7 @@ class AssistantEngineTest {
         reads.listeningToneEnabled = true
         val onScreen = listOf(Turn(Role.USER, "set a timer"), Turn(Role.MODEL, "Done."))
         val opens: List<Pair<Trigger, List<Turn>>> = listOf(
-            Trigger.WakeWord("jarvis") to emptyList(),
+            Trigger.WakeWord to emptyList(),
             Trigger.MicTap to emptyList(),
             Trigger.SuggestionChip("What's the weather?") to emptyList(),
             Trigger.MicTap to onScreen, // a resume
@@ -348,7 +348,7 @@ class AssistantEngineTest {
 
     /** The notices posted when the backend reports [events] after the session got [ready] (or not). */
     private fun noticesFor(vararg events: BackendEvent, ready: Boolean): List<String> {
-        if (ready) listening() else engine().start(Trigger.WakeWord("jarvis"))
+        if (ready) listening() else engine().start(Trigger.WakeWord)
         events.forEach(::emit)
         assertEquals(1, ends)
         return sink.notices
@@ -441,7 +441,7 @@ class AssistantEngineTest {
     // ---- the orange bar --------------------------------------------------------------------------------------------
 
     @Test fun theBarShowsOnlyWhileListening() {
-        engine().start(Trigger.WakeWord("jarvis"))
+        engine().start(Trigger.WakeWord)
         audio.frame(FakeAudio.LOUD) // connecting: buffered, no bar
         assertTrue(sink.bar.isEmpty())
 

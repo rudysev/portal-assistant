@@ -6,7 +6,7 @@ import android.media.AudioManager
 import com.portal.commons.DebugLog
 
 /**
- * [Hush] as Android audio focus (ADR 0001): [start] requests `AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE` with the
+ * [Hush] as Android audio focus: [start] requests `AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE` with the
  * assistant's speech attributes, so apps that follow the focus rules pause and resume themselves when [lift]
  * abandons it. Any focus loss (a music command starting playback, an incoming call) marks it no longer held, and it
  * never re-requests: Jarvis doesn't fight for the audio.

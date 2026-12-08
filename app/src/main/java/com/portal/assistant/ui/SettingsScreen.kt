@@ -113,6 +113,9 @@ fun SettingsScreen(
             BackendSections(subtle = subtle, ioDispatcher = ioDispatcher)
 
             Spacer(Modifier.size(36.dp))
+            HandsFreeSection(subtle = subtle)
+
+            Spacer(Modifier.size(36.dp))
             SoundsSection(subtle = subtle)
 
             Spacer(Modifier.size(36.dp))

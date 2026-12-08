@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # On-device setup for portal-assistant.
 #
-#   ./setup.sh                         full setup: install + grants + provision keys + launch + start service
+#   ./setup.sh                         full setup: install + remove portal-wake + free the mic + grants +
+#                                      provision keys + launch + start standby (pins the PiP anchor)
 #   ./setup.sh --key-only [KEY]        only (re)provision the Gemini API key on an already-installed app
 #   ./setup.sh --tavily-key-only [KEY] only (re)provision the Search key on an already-installed app
 #   ./setup.sh --help
@@ -27,7 +28,7 @@ APK="app/build/outputs/apk/debug/app-debug.apk"
 ADB="npx -y @meta-quest/hzdb adb"
 adb_x() { $ADB "$@"; }   # adb indirection used by provisioning/keyprov.sh
 
-usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; }
 
 # ---- arg parsing -------------------------------------------------------------
 # A key may be passed ONLY with --key-only / --tavily-key-only; full setup always asks interactively.
@@ -68,6 +69,11 @@ app_installed() { $ADB shell "pm path $PKG" >/dev/null 2>&1; }
 # shellcheck source=provisioning/keyprov.sh
 . "$SETUP_DIR/provisioning/keyprov.sh"
 
+# Hands-free provisioning (remove portal-wake, turn off Meta's "Hey Alexa" detector, check the PiP anchor came up),
+# shared with provisioning/install.sh the same way.
+# shellcheck source=provisioning/handsfree.sh
+. "$SETUP_DIR/provisioning/handsfree.sh"
+
 # Force a fresh process so onCreate re-runs and imports a staged key right away.
 relaunch_app() {
   $ADB shell "am force-stop $PKG" || true
@@ -103,10 +109,14 @@ fi
 echo "1/5  Installing $APK..."
 npx -y @meta-quest/hzdb app install -r "$APK"
 
+echo "1b/5  Removing portal-wake if present, and turning off Meta's \"Hey Alexa\" detector if present..."
+remove_portal_wake
+disable_hey_alexa
+
 echo "2/5  Granting RECORD_AUDIO..."
 $ADB shell "pm grant $PKG android.permission.RECORD_AUDIO" || true
 
-echo "3/5  Granting draw-over-apps (the orange recording bar)..."
+echo "3/5  Granting draw-over-apps (the orange recording bar; on gen2 also what lets standby pin the PiP anchor)..."
 $ADB shell "appops set $PKG SYSTEM_ALERT_WINDOW allow" || true
 
 echo "3b/5  Granting notification access (gates media-session control for portal.media_control)..."
@@ -130,9 +140,10 @@ echo "4/5  Launching once (clears the 'stopped' state so BOOT_COMPLETED is deliv
 npx -y @meta-quest/hzdb app launch "$PKG" || \
   $ADB shell "am start -n $PKG/.MainActivity"
 
-echo "5/5  Starting the resident service (warm for the next 'hey jarvis')..."
+echo "5/5  Starting the resident service in standby (pins the PiP anchor, so 'hey jarvis' works now)..."
 # -f 0x20 = FLAG_INCLUDE_STOPPED_PACKAGES — reaches the app even if still in stopped state.
 $ADB shell "am broadcast -a $STANDBY_ACTION -n $RECEIVER -f 0x20"
+report_anchor
 
 echo
-echo "Done. The assistant stays warm in the background (no mic until a wake/tap)."
+echo "Done. Jarvis stays warm in standby, listening for \"hey jarvis\" while its corner window is pinned."

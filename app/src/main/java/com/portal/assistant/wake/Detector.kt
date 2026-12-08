@@ -9,7 +9,8 @@ import com.portal.commons.audio.CaptureLoss
 interface Detector {
     /** What a detector reports. Calls may arrive on any thread; [ForegroundWake] hops them to main. */
     interface Listener {
-        fun onWake(wakeId: String)
+        /** "hey jarvis" was heard. */
+        fun onWake()
 
         /** The model failed to load. */
         fun onUnavailable()

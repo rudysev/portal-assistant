@@ -28,22 +28,23 @@ internal class CaptureDropRetry(private val later: (delayMs: Long, task: Runnabl
 
     /**
      * Logs [loss] and, for the first drop or silence this arm, runs [retry] after the delay unless capture changed
-     * meanwhile.
+     * meanwhile. A drop or silence after this arm's retry calls [exhausted]: it waits for the next arm.
      */
-    fun lost(loss: CaptureLoss, retry: () -> Unit) {
+    fun lost(loss: CaptureLoss, retry: () -> Unit, exhausted: () -> Unit) {
         when (loss) {
             is CaptureLoss.NotGranted ->
                 DebugLog.log("FOREGROUND WAKE OFF — capture not granted (${loss.reason}); waiting for the next arm")
 
-            is CaptureLoss.Dropped -> retryOnce("dropped", loss, retry)
+            is CaptureLoss.Dropped -> retryOnce("dropped", loss, retry, exhausted)
 
-            is CaptureLoss.Silenced -> retryOnce("silenced", loss, retry)
+            is CaptureLoss.Silenced -> retryOnce("silenced", loss, retry, exhausted)
         }
     }
 
-    private fun retryOnce(cause: String, loss: CaptureLoss, retry: () -> Unit) {
+    private fun retryOnce(cause: String, loss: CaptureLoss, retry: () -> Unit, exhausted: () -> Unit) {
         if (retried) {
             DebugLog.log("FOREGROUND WAKE OFF — capture $cause again (${loss.reason}); waiting for the next arm")
+            exhausted()
             return
         }
         retried = true

@@ -1,5 +1,5 @@
-# detekt config, identical in portal-commons, portal-wake and portal-assistant: change all three together.
-# Layered on detekt's default config (`buildUponDefaultConfig = true` in each build), so only deviations are listed.
+# detekt config, the one copy for :app and every module (wired in the root build.gradle.kts and .githooks/pre-commit).
+# Layered on detekt's default config (`buildUponDefaultConfig = true`), so only deviations are listed.
 # No baseline: suppress inline only (`@Suppress("RuleId")`), each with a reason comment.
 
 config:

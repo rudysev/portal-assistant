@@ -79,7 +79,7 @@ class ConversationOpeningTest {
 
     @Test fun wakeWordAndSuggestionChipStartFreshEvenWithATranscriptOnScreen() {
         val onScreen = listOf(Turn(Role.USER, "What's the capital of France?"), Turn(Role.MODEL, "Paris."))
-        for (trigger in listOf(Trigger.WakeWord("jarvis"), Trigger.SuggestionChip("What's the weather?"))) {
+        for (trigger in listOf(Trigger.WakeWord, Trigger.SuggestionChip("What's the weather?"))) {
             val opening = open(trigger, inputs().copy(onScreenTurns = onScreen))
             assertEquals(trigger.logLabel, TranscriptSeed.Fresh, opening.transcriptSeed)
             assertFalse(trigger.logLabel, opening.sessionPrompt.contains("Paris."))
@@ -105,7 +105,7 @@ class ConversationOpeningTest {
     // --- Voice query and first text ---
 
     @Test fun wakeWordAndMicTapAreVoiceQueriesWithNoFirstText() {
-        for (trigger in listOf(Trigger.WakeWord("jarvis"), Trigger.MicTap)) {
+        for (trigger in listOf(Trigger.WakeWord, Trigger.MicTap)) {
             val opening = open(trigger, inputs())
             assertTrue(trigger.logLabel, opening.voiceQuery)
             assertNull(trigger.logLabel, opening.firstText)
@@ -121,7 +121,7 @@ class ConversationOpeningTest {
     // --- Listening tone ---
 
     @Test fun theListeningTonePlaysForAVoiceQueryWithTheSettingOn() {
-        assertTrue(open(Trigger.WakeWord("jarvis"), inputs().copy(listeningToneEnabled = true)).listeningTonePlays)
+        assertTrue(open(Trigger.WakeWord, inputs().copy(listeningToneEnabled = true)).listeningTonePlays)
         assertTrue(open(Trigger.MicTap, inputs().copy(listeningToneEnabled = true)).listeningTonePlays)
     }
 
@@ -145,7 +145,7 @@ class ConversationOpeningTest {
 
     @Test fun aLocationOverrideBeatsTheIpGeoGuess() {
         val prompt = open(
-            Trigger.WakeWord("jarvis"),
+            Trigger.WakeWord,
             inputs().copy(locationOverride = "Lisbon, Portugal", deviceLocation = seattle),
         ).sessionPrompt
         assertTrue(prompt.contains("Location: Lisbon, Portugal."))
@@ -154,7 +154,7 @@ class ConversationOpeningTest {
 
     @Test fun theIpGeoGuessIsUsedWithNoOverride() {
         val prompt = open(
-            Trigger.WakeWord("jarvis"),
+            Trigger.WakeWord,
             inputs().copy(locationOverride = null, deviceLocation = seattle),
         ).sessionPrompt
         assertTrue(prompt.lines().contains("- Location: Seattle, Washington, United States."))
@@ -163,14 +163,14 @@ class ConversationOpeningTest {
 
     @Test fun theLocationIsUnknownWithNeitherOverrideNorIpGeo() {
         val prompt = open(
-            Trigger.WakeWord("jarvis"),
+            Trigger.WakeWord,
             inputs().copy(locationOverride = null, deviceLocation = null),
         ).sessionPrompt
         assertTrue(prompt.contains("Location: unknown — if a question needs a location, ask the user."))
     }
 
     @Test fun theTimeIsTheSnapshotsClockInItsZone() {
-        val prompt = open(Trigger.WakeWord("jarvis"), inputs()).sessionPrompt
+        val prompt = open(Trigger.WakeWord, inputs()).sessionPrompt
         val timeLine = prompt.lines().single { it.startsWith("- Time at conversation start: ") }
         assertTrue(timeLine, timeLine.contains("2026"))
         assertTrue(timeLine, timeLine.endsWith("(America/Los_Angeles)."))
@@ -178,7 +178,7 @@ class ConversationOpeningTest {
 
     @Test fun anExternalToolIsDeclaredButNotNamedInThePrompt() {
         val kasa = JSONObject().put("name", "com.portal.kasa.set_plug")
-        val opening = open(Trigger.WakeWord("jarvis"), inputs().copy(toolDeclarations = listOf(kasa)))
+        val opening = open(Trigger.WakeWord, inputs().copy(toolDeclarations = listOf(kasa)))
         assertEquals(listOf(kasa), opening.backendConfig.functionDeclarations)
         assertFalse(opening.sessionPrompt.contains("com.portal.kasa"))
     }
@@ -354,7 +354,7 @@ class ConversationOpeningTest {
     private fun open(trigger: Trigger, inputs: OpeningInputs): Opening = ConversationOpening.open(trigger, inputs)
 
     private val allTriggers =
-        listOf(Trigger.WakeWord("jarvis"), Trigger.MicTap, Trigger.SuggestionChip("What's the weather?"))
+        listOf(Trigger.WakeWord, Trigger.MicTap, Trigger.SuggestionChip("What's the weather?"))
 
     private fun geminiChoice(apiKey: String) = Backends.resolveChoice(
         selected = AppPrefs.VoiceBackendKind.GEMINI,

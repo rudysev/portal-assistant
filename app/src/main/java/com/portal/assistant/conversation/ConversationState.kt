@@ -3,14 +3,14 @@ package com.portal.assistant.conversation
 /**
  * The conversation as a **pure state machine** — `reduce(state, event) -> (state, actions)` with no
  * Android, no I/O, no threads — so the tricky event orderings are exhaustively unit-testable (the same
- * pattern as portal-wake's `WakeMatcher` / `HandoffRecovery`). The impure [AssistantEngine] runs this
+ * pattern as `:commons`' `WakeMatcher`). The impure [AssistantEngine] runs this
  * on one Handler thread: every callback (backend, PcmPlayer, timers) becomes an [Event] posted to
  * that thread, so there are no locks and no races — which is what lets us delete the reference app's
  * CAS latch.
  *
  * Phases: [Phase.CONNECTING] (opening the socket) → [Phase.LISTENING] (mic streaming to the model) →
  * [Phase.SPEAKING] (model's audio playing, mic muted = half-duplex) → back to LISTENING for a follow-up
- * or [Phase.ENDED] (release the mic; portal-wake reclaims by detection). ENDED is terminal.
+ * or [Phase.ENDED] (release the mic; wake re-arms). ENDED is terminal.
  *
  * **Race-free turn end.** A turn is over only when BOTH the server said `turnComplete` AND the player
  * has drained AND all tool calls have received responses ([ConversationState.turnComplete] &&
@@ -129,6 +129,10 @@ sealed interface Action {
  *   nothing; the stall covers a model that never answers. Only audio counts as the answer: an
  *   [Event.ModelActivity] may be a lagging transcript of words spoken before the tool call. A final turn's answer
  *   is its sign-off.
+ * @param heldResults results that settled while other calls were still in flight, held back so the model gets the
+ *   whole batch in one response once [toolsInFlight] empties. Gemini may send parallel calls as separate toolCall
+ *   messages, and it answers every toolResponse with a full reply: sending each result as it settled made it say
+ *   the same thing once per call (three lights → three spoken replies; device-checked on gen1 2026-12-06).
  */
 data class ConversationState(
     val phase: Phase = Phase.CONNECTING,
@@ -137,6 +141,7 @@ data class ConversationState(
     val toolsInFlight: Set<String> = emptySet(),
     val finalTurn: Boolean = false,
     val answerPending: Boolean = false,
+    val heldResults: List<ToolResult> = emptyList(),
 ) {
     /**
      * The results of [event] sent to the model: those still in flight. The rest were cancelled or overtaken by a
@@ -144,11 +149,14 @@ data class ConversationState(
      */
     fun sent(event: Event.ToolResultsReady): List<ToolResult> = event.results.filter { it.id in toolsInFlight }
 
-    /** The turn is final once [event]'s results are sent: it already was, or a sent result is marked. */
-    fun finalTurnAfter(event: Event.ToolResultsReady): Boolean = finalTurn || sent(event).any { it.finalTurn }
+    /** Results to send once nothing is in flight: those held so far plus [event]'s that are still in flight. */
+    fun batch(event: Event.ToolResultsReady): List<ToolResult> = heldResults + sent(event)
 
-    /** Results sent: the model answers them (a final turn with its sign-off), so the turn isn't over yet. */
-    fun awaitsAnswer(event: Event.ToolResultsReady): Boolean = sent(event).isNotEmpty()
+    /**
+     * Results sent: the model answers them (a final turn with its sign-off), so the turn isn't over yet. Only
+     * meaningful when [event] empties [toolsInFlight]: until then nothing is sent.
+     */
+    fun awaitsAnswer(event: Event.ToolResultsReady): Boolean = batch(event).isNotEmpty()
 }
 
 /** The result of [reduce]: the next state and the side effects to run. */
@@ -236,6 +244,7 @@ private fun speakingBody(state: ConversationState, event: Event): Decision = whe
             playbackIdle = true,
             toolsInFlight = emptySet(),
             answerPending = false,
+            heldResults = emptyList(),
         )
         Decision(cleared, listOf(Action.FlushPlayback))
     }
@@ -254,12 +263,12 @@ private fun speakingBody(state: ConversationState, event: Event): Decision = whe
         )
     }
 
-    is Event.ToolResultsReady -> toolResultsBody(state, event)
-
-    is Event.ToolCancelled -> {
-        val remaining = state.toolsInFlight - event.ids.toSet()
-        endOfTurn(state.copy(toolsInFlight = remaining))
+    is Event.ToolResultsReady -> {
+        val remaining = state.toolsInFlight - event.results.map { it.id }.toSet()
+        drain(state, remaining, state.sent(event))
     }
+
+    is Event.ToolCancelled -> drain(state, state.toolsInFlight - event.ids.toSet(), emptyList())
 
     else -> unchanged(state)
 }
@@ -268,22 +277,26 @@ private fun speakingBody(state: ConversationState, event: Event): Decision = whe
 private fun turnCompleteBody(state: ConversationState): Decision =
     if (state.answerPending) unchanged(state) else endOfTurn(state.copy(turnComplete = true))
 
-private fun toolResultsBody(state: ConversationState, event: Event.ToolResultsReady): Decision {
-    val validResults = state.sent(event)
-    val remaining = state.toolsInFlight - event.results.map { it.id }.toSet()
+/**
+ * Calls left [remaining] in flight; [settled] are the newly settled results the model should hear. While any call is
+ * still in flight they are held ([ConversationState.heldResults]); the last one to settle sends the whole batch in
+ * one [Action.SendToolResponse]. A cancel that empties the set sends what was held.
+ */
+private fun drain(state: ConversationState, remaining: Set<String>, settled: List<ToolResult>): Decision {
+    val batch = state.heldResults + settled
+    if (remaining.isNotEmpty()) {
+        return Decision(state.copy(toolsInFlight = remaining, heldResults = batch), emptyList())
+    }
     // Sent results owe an answer: the turn now ends on the answer's own turnComplete (or the stall).
-    val awaitsAnswer = state.awaitsAnswer(event)
+    val awaitsAnswer = batch.isNotEmpty()
     val next = state.copy(
         toolsInFlight = remaining,
+        heldResults = emptyList(),
         turnComplete = state.turnComplete && !awaitsAnswer,
-        finalTurn = state.finalTurnAfter(event),
+        finalTurn = state.finalTurn || batch.any { it.finalTurn },
         answerPending = state.answerPending || awaitsAnswer,
     )
-    val send = if (validResults.isNotEmpty()) {
-        listOf(Action.SendToolResponse(validResults))
-    } else {
-        emptyList()
-    }
+    val send = if (awaitsAnswer) listOf(Action.SendToolResponse(batch)) else emptyList()
     // If turnComplete + idle were already true, tools were the only blocker — end now.
     val ended = endOfTurn(next)
     return Decision(ended.state, send + ended.actions)

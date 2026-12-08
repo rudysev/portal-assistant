@@ -13,9 +13,9 @@ import java.util.zip.ZipInputStream
 /**
  * Fetches the Vosk wake model at **runtime** so it isn't shipped in the APK.
  *
- * The (large) English model is only needed by the **gen2 (Android 10+) foreground "hey jarvis" detector**;
- * bundling it would be dead weight on gen1, where portal-wake owns wake and ships its own copy. So the
- * assistant downloads it on first gen2 use and unpacks it into `filesDir`, where [VoskDetector] loads it.
+ * The (large) English model is needed by the foreground "hey jarvis" detector on every Portal; bundling it would
+ * bloat the APK. So the assistant downloads it on first use and unpacks it into `filesDir`, where [VoskDetector]
+ * loads it.
  * Idempotent: once [isInstalled] it never re-fetches. The production [WakeModelStore] behind [ForegroundWake].
  *
  * [install] is blocking (network fetch + unzip) — call it off the main thread; it reports 0f‑1f progress for
@@ -156,10 +156,10 @@ class WakeModelInstaller(private val filesDir: File) : WakeModelStore {
 
     companion object {
         // Vosk's official host. The lgraph model is the accurate one needed for room-distance wake (the same
-        // model portal-wake ships and the assistant used to bundle). HTTPS — no cleartext concern.
+        // model the assistant used to bundle). HTTPS — no cleartext concern.
         const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-en-us-0.22-lgraph.zip"
 
-        // Unpacked model lives here under filesDir; the engine loads it as WakeModel.Unpacked(dir).
+        // Unpacked model lives here under filesDir; the engine loads it from this dir.
         private const val MODEL_DIR = "wake-model"
 
         // Every dir a complete Vosk model has — all must be present for [isInstalled] to trust the install

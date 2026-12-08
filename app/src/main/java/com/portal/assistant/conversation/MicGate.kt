@@ -23,7 +23,7 @@ import com.portal.commons.PcmLevel
  *   flush connect-window room noise alongside it). Capped at [CONNECT_BUFFER_MAX_FRAMES], dropping the oldest.
  *   Buffering ends at the first listening frame, or when listening stops first (a model turn won the race), so the
  *   model's own turn is never buffered and sent back. A one-breath *wake* "hey jarvis what's the weather" stays
- *   gated by portal-wake's detection upstream, so the buffer only helps conversations that did start. The tone's
+ *   gated by the wake detector upstream, so the buffer only helps conversations that did start. The tone's
  *   suppression window outlasts the ~440 ms connect, so with the tone on the buffer usually holds little or nothing.
  * - **Mic gain:** [MIC_GAIN] on everything sent — the single place outbound mic audio is processed.
  * - **Speech heard:** the gained frame (what the server hears, so distant late speech still registers) is measured

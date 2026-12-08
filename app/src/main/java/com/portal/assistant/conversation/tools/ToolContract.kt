@@ -2,8 +2,7 @@ package com.portal.assistant.conversation.tools
 
 /**
  * The public, stable contract a **tool provider** (any app that wants to add capabilities the Portal
- * assistant can call) implements. The sibling of portal-wake's `WakeContract`: where wake plugins add
- * "hey X", tool providers add function-calling tools (turn on a light, open a camera, …).
+ * assistant can call) implements: tool providers add function-calling tools (turn on a light, open a camera, …).
  *
  * The assistant *discovers* providers at runtime: any installed app advertises tools by declaring an
  * **exported [android.content.ContentProvider]** carrying a [META_DECLARATIONS] meta-data string — a JSON

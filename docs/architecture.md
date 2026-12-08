@@ -3,7 +3,7 @@
 Detail behind the map in `CLAUDE.md`. The hard rules live there, not here.
 
 
-A **pure reducer + thin I/O shell** (the same pure-logic pattern as portal-wake's `WakeMatcher`):
+A **pure reducer + thin I/O shell** (the same pure-logic pattern as `:commons`' `WakeMatcher`):
 - `conversation/ConversationState.kt` — pure `reduce(state, event)` state machine
   (CONNECTING → LISTENING → SPEAKING → ENDED), **fully unit-tested**. Exactly two client timers:
   **no-speech** (release the mic when the user stops; re-armed on transcription, and on the local host's VAD start/stop) and a **stall
@@ -20,6 +20,11 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as portal-wake'
     turn ends on the answer's own
     `turnComplete`, or the stall if the model never answers. Gemini 2.5 sends audio before its `turnComplete`, so
     nothing waits. Not `ModelActivity`: it may be a lagging transcript of words spoken before the tool call.
+  - **One response per batch.** A result that settles while other calls are still in flight is held
+    (`heldResults`); the last call to settle (or to be cancelled) sends every held result in one `SendToolResponse`.
+    Gemini may send parallel calls as separate `toolCall` messages and answers every `toolResponse` with a full
+    reply, so one response per result made it repeat itself ("turn on the lights" → three `set_plug` calls → the
+    same confirmation spoken three times; gen1, 2026-12-06). `Interrupted` drops what was held.
   - **Stall = dead-air clock (arm-on-drain).** The server can stream a long answer's audio *ahead of
     realtime*, so it sits queued in `PcmPlayer` (which paces playback via blocking `AudioTrack` writes). The
     reducer arms/cancels the stall only via `stallDecision(state, event)` (in `conversation/StallDecision.kt`) —
@@ -60,7 +65,7 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as portal-wake'
   (`conversation/backend/VoiceBackendTest`, `conversation/backend/WebSocketVoiceBackendTest`,
   `gemini/GeminiWireFormatTest`, `local/LocalWireFormatTest`).
 - `conversation/Trigger.kt` + `conversation/ConversationOpening.kt` — **how a conversation opens**. A closed
-  `Trigger` (`WakeWord(wakeId)` / `MicTap` / `SuggestionChip(text)`) is typed end to end; the only untyped hop is
+  `Trigger` (`WakeWord` / `MicTap` / `SuggestionChip(text)`) is typed end to end; the only untyped hop is
   the Intent into the service (pure `service/TriggerExtras` encodes it to string extras and decodes them back, null
   for a partial one, which starts nothing; `TriggerExtrasTest`). Pure `ConversationOpening.refusalFor(choice)` says
   whether the backend choice refuses, and
@@ -110,7 +115,7 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as portal-wake'
   re-listen) when the opening says so, played async by `ListeningTonePlayer` on `SpeechAudio`'s attributes (one
   track built at prewarm and replayed — `audio/PrebuiltTrack`); the setting is `AppPrefs.listeningToneEnabled`
   (default on), read once in the snapshot; the tone's start/failure callbacks feed the Mic gate.
-  The **Hush** (ADR 0001) quiets other apps' audio for the conversation: `start()` calls `EngineAudio.startHush`
+  The **Hush** quiets other apps' audio for the conversation: `start()` calls `EngineAudio.startHush`
   after the refusal check, before the mic opens and the tone plays (every trigger, resume included; a refused
   trigger never reaches it); teardown calls `liftHush` right after the mic closes, on every ending (`endNow` and
   `stop()`). The engine never reads whether the hush is held, so a denied or lost hush changes nothing about the
@@ -122,7 +127,8 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as portal-wake'
   checked on device.
 - `service/ConversationHost.kt` — the **service's own rules**, standby ↔ at most one conversation: a trigger while
   one is live starts nothing; a refused trigger posts its notice and re-arms wake (the engine never calls `onEnded`
-  on a refusal); the engine's own end, STOP and New conversation all return to standby (idle notification, re-arm
+  on a refusal); a call (`callChanged`, from the service's call watch) ends the live conversation and refuses
+  triggers with a notice until it's over; the engine's own end, STOP and New conversation all return to standby (idle notification, re-arm
   wake), New conversation clearing the transcript only after the synchronous stop. It holds the engine through the
   narrow `conversation/Conversation` port (`start`/`stop`), built per trigger by the service's factory
   (`Backends.resolve` + `AssistantEngine.create`), and reaches out through `ConversationWake` (`ForegroundWake`),
@@ -212,7 +218,7 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as portal-wake'
   that settles with its own output is marked, so a call cancelled mid-run by a barge-in ends nothing even if its tool
   asked. Built per conversation by `create(context, deliver, hush)`; JVM-tested with a fake tool set and a
   hand-stepped executor (`ToolRunnerTest`).
-- `conversation/tools/lookup/` — **Jarvis's own Lookups** (ADR 0002), each a pure module behind one port,
+- `conversation/tools/lookup/` — **Jarvis's own Lookups**, each a pure module behind one port,
   **`LookupHttp`**: run one request (a GET with query, or a POST with a JSON body when `jsonBody` is set, plus
   headers, bounded by the request's `timeoutMs`) and return `Body` (2xx), `Status(code, body)`, `TimedOut` or
   `Failure`; `lookupError(what)` is the one mapping of a non-`Body` to a lookup's `{"error": …}` ("<what>
@@ -276,13 +282,71 @@ A **pure reducer + thin I/O shell** (the same pure-logic pattern as portal-wake'
   `audio/PcmGain` (pure, tested), `audio/PrebuiltTrack` (build-once, replay-per-play track with self-healing rebuild; JVM-tested),
   `util/Http` (shared OkHttp singleton + `lanVoice` trust-all client for
   the local backend's `wss://` socket).
+- `wake/ForegroundWake.kt` — **Foreground wake** and the **PiP anchor**, every rule in one class (ADR 0004). Inputs
+  from the service: main screen resumed/left, anchor shown/hidden, asleep/awake (`sleepChanged`), `standby()`, the
+  hands-free setting, conversation started/ended, a call started/ended (`callChanged`, from the service's 250 ms
+  call watch on the audio mode; a call pauses the detector and nothing arms until it ends), `close`. Ports: `pinAnchor`/`unpinAnchor`, `onWake`, `onHandsFreeStatus` (deaf or not), the
+  setup status, and the `io`/`main`/`later` executors. It arms (downloading the wake model first, once at a time,
+  up to `MAX_MODEL_DOWNLOAD_ATTEMPTS`) only when hands-free is on, not given up, Jarvis counts as foreground (main
+  screen or anchor visible), no conversation runs and the mic is permitted; it pauses when Jarvis stops counting as
+  foreground and for a conversation. It asks for the anchor only while hands-free is on, the anchor isn't visible and
+  the main screen isn't in front: at `standby()`, at once on leaving the main screen, and after a loss away from the
+  main screen through `later` (`REPIN_DELAY_MS` 5 s, doubling to `MAX_REPIN_DELAY_MS` 300 s; only the latest re-pin
+  runs; coming to the main screen resets the backoff). An ask the anchor doesn't answer within `ANSWER_WAIT_MS` (10 s) or
+  the current re-pin delay, whichever is longer (checked through the same `later`), counts as a loss: right after
+  Home, Android holds the start for about 5 s, and the anchor showed 4.9 s (gen1) and 5.0-5.1 s (gen2) after the ask. It never pins while the anchor is visible (starting it again
+  can expand it). Asleep (screen off or a dream showing; the service reads the screen live before forwarding each
+  visibility change, so a stop the sleep caused always comes after `sleepChanged(true)`): every stack sleeps and
+  stops the anchor and the main screen, but the anchor stays pinned and the Portal keeps the mic of a UID that was
+  foreground at sleep. So falling asleep while counting as foreground keeps counting: those stops pause nothing, lose
+  nothing and ask for nothing. Nothing is asked for while asleep (the sleeping stack pauses the new activity, PiP
+  entry is refused and the still-pinned anchor is torn down); an ask unanswered while asleep lapses. Waking waits
+  `ANSWER_WAIT_MS` for the anchor or the main screen to start again, else it's a loss; waking with nothing held asks
+  at once. A wake word heard while asleep starts the conversation voice only: nothing turns the screen on (by
+  choice, verified on gen1 Dec 2026), so its orange bar shows on a dark screen. A capture loss goes to `CaptureDropRetry` (one retry after `CAPTURE_DROP_RETRY_MS`; not granted
+  waits for the next arm). Deaf (`HandsFreeStatus.Deaf`): `ANCHOR_LOST` from the first loss away from the main screen until
+  the anchor shows again or the main screen is resumed (expanding the anchor reports its stop before or after that
+  resume, either order on a gen2); `MIC_SILENCED` for a silenced loss the retry couldn't recover while foreground, until the
+  next arm. Hands-free off clears both. A call is not deafness. `ForegroundWakeTest` (and `…AsleepTest`, `…CallTest`)
+  drives it with a scripted model store, a recording
+  detector and hand-stepped executors.
+- `PipAnchorActivity` — the anchor itself: `singleInstance`, its own `taskAffinity`, `excludeFromRecents`,
+  `supportsPictureInPicture`, not exported. It enters PiP once in its first `onResume` (16:9; size and corner are
+  the system's on API 28/29) and finishes if that fails. `onStart`/`onStop` report shown/hidden to the service
+  (`AssistantService.onAnchorVisibility`). Leaving PiP while still started is an expand (start `MainActivity`,
+  finish); otherwise it was dismissed (finish); a change while `isFinishing` is an unpin and ignored. On API 29
+  pinning from the background relies on the `SYSTEM_ALERT_WINDOW` grant.
+
+### Capture and wake modules (`:commons`, `:commons-android`)
+
+Imported from portal-commons with its history (packages unchanged); terms in `GLOSSARY.md`, decisions in ADRs
+0002–0003. `:commons` is pure JVM: `DebugLog` (best-effort `files/debug.txt`, never throws), `PcmCapture` (one
+**capture request** at a time over a `PcmDevice`; each request's callbacks reach only its own listener and never
+run at once; at most one **capture loss** per request, posted to the main thread; `close()` terminal and bounded),
+`CapturePolicy` (idle rebuild, the opt-in silence window), `PcmCaptureFormat`, `PcmLevel`, `WakeMatcher` (the
+"jarvis" floor and the decoy words) and `CaptureLoss`. `:commons-android` holds `AudioRecordPcmDevice`
+(`VOICE_RECOGNITION`, 16 kHz mono, no effects) and `WakeMicEngine`/`WakeMicConfig` (the unpacked wake model dir,
+`onWake`, `onReady`/`onUnavailable`, `onCaptureLost`). The **wake mic engine** contract:
+
+- Every `start()` passes the engine's one listener, so it joins an open capture request unless a loss has been
+  raised for it; a wedged older capture thread never feeds the wake detector once a newer request has begun.
+- A capture loss arrives as `onCaptureLost`, at most once per request; one a `pause()` or newer `start()` overtook
+  reports nothing. After a loss the engine is idle and never retries on its own (Foreground wake's drop retry does).
+- `onCaptureLost`, `onReady`, `onUnavailable` are always posted to the main looper, never run inline. `onWake` stays
+  synchronous on the capture thread, so the consumer can pause within about one frame; the **handoff cooldown**
+  covers the gap.
+- `close()` is terminal and idempotent (nothing delivered after it), synchronous and safe from any thread, including
+  the wake callback; the capture stop and the waits share one ~400 ms deadline (`PcmCapture.STOP_DEADLINE_MS`). A
+  wake detector still busy then is closed by the capture thread as it leaves that call. Freeing the Vosk model takes
+  ~0.5 s on Portal+ gen1 and is not under the deadline.
 
 
 ## Layout
 
-`wake/` — `WakeHandoffReceiver` (trigger entry), `ForegroundWake` (gen2 Foreground wake) + its ports
+`PipAnchorActivity` (the PiP anchor: keeps Jarvis counted as foreground; reports its visibility to the service) ·
+`wake/` — `ForegroundWake` (Foreground wake, every Portal; the only wake trigger; asks for the PiP anchor) + its ports
 `WakeModelStore`/`Detector` and their adapters `WakeModelInstaller`/`VoskDetector`, `WakeSetupStatus` (the model
-setup the idle home shows) · `service/AssistantBootReceiver` (boot/STANDBY → bring the
+setup and hands-free status the idle home shows) · `service/AssistantBootReceiver` (boot/STANDBY → bring the
 resident service up) · `service/AssistantService` (**resident** foreground service: mic-less standby ↔
 one conversation, its rules in `ConversationHost`, the start Intent's extras in `TriggerExtras`; `START_STICKY`,
 returns to standby — not `stopSelf`; `prewarm()` warms OkHttp +
@@ -300,12 +364,10 @@ and Android adapters, and `tools/lookup/` = the Lookups (the `LookupHttp` port +
 `TranscriptView.kt` the transcript, `TimerCards.kt` and `ConversationControls.kt` the rest), `SettingsScreen` (its
 sections, with `SpeakerSettings.kt`, `ConnectionSettings.kt` and the shared `SettingsComponents.kt`),
 `AudioVisualizer`, `theme/` (warm-orange `Theme` + bundled-Inter `Type`), `RecordingOverlay` (the background
-bar) + `UiVisibility` (foreground flag, read only for the orange bar) · `MainActivity` (launcher + tap-to-talk + chip-send). **Shared code from `portal-commons`** (the sibling `../portal-commons`): pure-JVM
-`com.portal:commons` (`DebugLog`, `PcmLevel`, `PcmCapture`/`PcmDevice`, `PcmCaptureFormat`) +
-the Android-library `com.portal:commons-android` (`com.portal.commons.audio.AudioRecordPcmDevice`, the
-shared mic shell, plus `WakeMicEngine` / `WakeMicConfig` / `WakeModel.Unpacked` for the
-gen2 foreground detector). Two plugin contracts are **not** shared deps — we mirror their literal strings: the outbound
-`ToolContract` is **local to this app** (`conversation/tools/ToolContract`); the inbound wake contract
-(`com.portal.wake.action.WAKE` / `…extra.ID`) is **portal-wake's** `WakeContract`, mirrored as literals in
-`wake/WakeHandoffReceiver`.
+bar) + `UiVisibility` (foreground flag, read only for the orange bar) · `MainActivity` (launcher + tap-to-talk + chip-send). **Capture and wake modules** (imported from portal-commons with its history, packages unchanged): pure-JVM
+`:commons` (`DebugLog`, `PcmLevel`, `PcmCapture`/`PcmDevice`, `PcmCaptureFormat`) +
+the Android-library `:commons-android` (`com.portal.commons.audio.AudioRecordPcmDevice`, the
+shared mic shell, plus `WakeMicEngine` / `WakeMicConfig` (loading the downloaded model dir) for the
+foreground detector). The outbound `ToolContract` is **local to this app** (`conversation/tools/ToolContract`), not a
+shared dep. There is no inbound wake contract: Jarvis is the only app on the mic (ADR 0004).
 

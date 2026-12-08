@@ -12,7 +12,7 @@ import java.util.concurrent.Executor
  * The impure shell around the pure [reduce] state machine: it owns the [VoiceBackend], the [ToolRunner] and the two
  * timers, drives the mic, player, tone and hush ([EngineAudio]) and the UI ([ConversationSink]), and runs the
  * conversation as an ongoing multi-turn exchange: after each answer the mic re-opens for a follow-up (the mic stays
- * open across turns, frames dropped while SPEAKING, so portal-wake can't reclaim mid-conversation), and the
+ * open across turns, frames dropped while SPEAKING), and the
  * conversation ends when the user goes silent (the no-speech timer), after a final turn (the user asks to end, or a
  * working music command), or on error. Every mic frame goes through the conversation's [MicGate].
  *
@@ -24,7 +24,7 @@ import java.util.concurrent.Executor
  *
  * Lifecycle: [start] connects + opens the mic; the conversation ends itself (the user goes silent, a final turn
  * or an error) via the [Action.End] action, which tears everything down and calls [onEnded] so the
- * service can return to standby (mic released, so portal-wake reclaims by detection).
+ * service can return to standby (mic released, so wake can re-arm).
  *
  * Every collaborator comes in through the constructor (the role ports in EnginePorts.kt, the backend through
  * [backendChoice], the [ToolRunner] through [toolRunners]); `AssistantEngine.create` (AndroidEnginePorts.kt) wires

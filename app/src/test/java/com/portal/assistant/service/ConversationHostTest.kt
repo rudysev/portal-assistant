@@ -61,7 +61,7 @@ class ConversationHostTest {
         host.start(Trigger.MicTap)
         log.clear()
 
-        host.start(Trigger.WakeWord("w-1"))
+        host.start(Trigger.WakeWord)
 
         assertEquals(emptyList<String>(), log)
         assertEquals(1, conversations.size)
@@ -110,7 +110,7 @@ class ConversationHostTest {
         host.start(Trigger.MicTap)
         conversation.endsOnItsOwn()
 
-        host.start(Trigger.WakeWord("w-2"))
+        host.start(Trigger.WakeWord)
 
         assertEquals(2, conversations.size)
         assertTrue(host.live)
@@ -140,6 +140,40 @@ class ConversationHostTest {
 
         assertEquals(listOf("stop", "active=false", "wake ended", "clear history"), log)
         assertFalse(host.live)
+    }
+
+    @Test fun aCallEndsTheLiveConversationAndReturnsToStandby() {
+        host.start(Trigger.MicTap)
+        log.clear()
+
+        host.callChanged(inCall = true)
+
+        assertEquals(listOf("stop", "active=false", "wake ended"), log)
+        assertFalse(host.live)
+    }
+
+    @Test fun aTriggerDuringACallIsRefusedWithoutTouchingTheMic() {
+        host.callChanged(inCall = true)
+
+        host.start(Trigger.MicTap)
+
+        assertEquals(listOf("notice(${ConversationHost.ON_A_CALL})"), log)
+        assertFalse(host.live)
+    }
+
+    @Test fun aTriggerAfterTheCallEndsStartsAConversation() {
+        host.callChanged(inCall = true)
+        host.callChanged(inCall = false)
+
+        host.start(Trigger.WakeWord)
+
+        assertTrue(host.live)
+    }
+
+    @Test fun aCallWithNoConversationChangesNothing() {
+        host.callChanged(inCall = true)
+
+        assertEquals(emptyList<String>(), log)
     }
 
     @Test fun closingStopsTheConversationWithoutReturningToStandby() {

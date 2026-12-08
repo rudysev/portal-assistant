@@ -1,9 +1,11 @@
 # Jarvis (portal-assistant) one-click installer for the Meta Portal (Windows).
 #
 # Finds (or downloads) Android's adb, waits for a connected Portal, then installs Jarvis,
-# grants its permissions, walks you through adding your free Google Gemini API key (and an
-# optional free Search key), and starts the warm background service. No Android SDK, no build tools, no Node — just this
-# script and a USB-C cable.
+# removes the old portal-wake app and turns off Meta's "Hey Alexa" detector when they're there
+# (both hold the one microphone), grants its permissions, walks you through adding your free
+# Google Gemini API key (and an optional free Search key), and starts the background service in
+# standby, which pins Jarvis's corner window so "hey jarvis" works at once. No Android SDK, no
+# build tools, no Node — just this script and a USB-C cable.
 #
 # Usage:
 #   .\install.ps1                  install Jarvis on the connected Portal (downloads the latest release)
@@ -13,8 +15,8 @@
 #   .\install.ps1 -Key -KeyValue K provide the key non-interactively (mirrors install.sh's `--key <K>`)
 #   .\install.ps1 -SearchKey       (re)enter only the optional Search key (Web search on Gemini 4)
 #   .\install.ps1 -SearchKey -SearchKeyValue K  provide it non-interactively (mirrors `--search-key <K>`)
-#   .\install.ps1 -Uninstall       remove Jarvis from the Portal
-#   .\install.ps1 -Status          show whether it's installed and which keys are set
+#   .\install.ps1 -Uninstall       remove Jarvis from the Portal (and turn Meta's 'Hey Alexa' back on if we turned it off)
+#   .\install.ps1 -Status          show whether it's installed, which keys are set, and hands-free state
 #
 # NOTE: this is the Windows mirror of install.sh. The key logic and the app contract constants
 # (staged files api_key.txt / search_key.txt, prefs file assistant.xml, prefs keys gemini_api_key /
@@ -337,16 +339,111 @@ function Provision-SearchKey([bool]$force) {
   return $false
 }
 
+# ----- hands-free ------------------------------------------------------------
+# Mirror of handsfree.sh (shared by install.sh and setup.sh): change one, change the other.
+
+# True when $p is installed, enabled or not (`pm path` also finds a disabled package).
+function Pkg-Installed($p) { return [bool]((A shell "pm path $p") -match "^package:") }
+
+# Jarvis listens for "hey jarvis" itself now. portal-wake would hold the same mic, so it goes. Silent when absent.
+$script:PortalWakeRemoved = $false
+function Remove-PortalWake {
+  $w = $cfg["PORTAL_WAKE_PKG"]
+  if (-not (Pkg-Installed $w)) { return }
+  Step "Removing portal-wake (Jarvis now listens for 'hey jarvis' itself)"
+  A shell "am force-stop $w" | Out-Null
+  if ((A uninstall $w) -match "Success") { $script:PortalWakeRemoved = $true; Ok "Removed portal-wake ($w)" }
+  else { Warn "Couldn't remove portal-wake - uninstall it from the Portal's app settings, or it will fight Jarvis for the mic." }
+}
+
+# Meta's native "Hey Alexa" detector (gen1) holds the one handset mic, so it's disabled when it's installed. The
+# HEY_ALEXA_MARKER file on the device records that this installer disabled it, so -Uninstall re-enables only what it
+# turned off. Found already disabled: if portal-wake was just removed, its installer did that and we take it over.
+function HeyAlexa-Marked { return ("$(A shell "[ -f $($cfg["HEY_ALEXA_MARKER"]) ] && echo yes")".Trim() -eq "yes") }
+function HeyAlexa-Disabled { $m = $cfg["MILLENNIUM_PKG"]; return [bool]((A shell "pm list packages -d $m") -match "^package:$m$") }
+function Mark-HeyAlexa { A shell "touch $($cfg["HEY_ALEXA_MARKER"])" | Out-Null }
+
+function Disable-HeyAlexa {
+  $m = $cfg["MILLENNIUM_PKG"]
+  if (-not (Pkg-Installed $m)) { return }
+  Step "Freeing the microphone (turning off Meta's 'Hey Alexa' detector)"
+  if (HeyAlexa-Disabled) {
+    if ($script:PortalWakeRemoved) { Mark-HeyAlexa }
+    Ok "'Hey Alexa' detector already off"
+    return
+  }
+  A shell "pm disable-user --user 0 $m" | Out-Null
+  if (HeyAlexa-Disabled) {
+    Mark-HeyAlexa
+    Ok "Turned off the 'Hey Alexa' detector ($m); uninstalling Jarvis turns it back on"
+  } else { Warn "Couldn't turn off $m - 'hey jarvis' may miss while Meta's 'Hey Alexa' detector holds the mic." }
+}
+
+# Uninstall: re-enable the detector only if this installer (or portal-wake's, taken over) disabled it.
+function Restore-HeyAlexa {
+  if (-not (HeyAlexa-Marked)) { return }
+  $m = $cfg["MILLENNIUM_PKG"]
+  Step "Turning Meta's 'Hey Alexa' detector back on"
+  A shell "pm enable $m" | Out-Null
+  if (-not (HeyAlexa-Disabled)) {
+    A shell "rm -f $($cfg["HEY_ALEXA_MARKER"])" | Out-Null
+    Ok "Re-enabled $m"
+  } else { Warn "Couldn't re-enable $m - turn it back on from the Portal's app settings." }
+}
+
+# --Status line (mirror of handsfree.sh's hey_alexa_state).
+function HeyAlexa-State {
+  if (-not (Pkg-Installed $cfg["MILLENNIUM_PKG"])) { return "not on this Portal" }
+  if (-not (HeyAlexa-Disabled)) { return "on" }
+  if (HeyAlexa-Marked) { return "off (turned off by Jarvis; uninstalling Jarvis turns it back on)" }
+  return "off"
+}
+
+# True when the PiP anchor (Jarvis's corner window) is in the pinned stack: one of its records (indented four or more
+# spaces) inside a "  Stack #N: ... mode=pinned" section of `dumpsys activity activities` (mirror of handsfree.sh's
+# anchor_pinned). A record anywhere else (a fullscreen stack, e.g. finishing after a failed PiP entry) isn't a pinned
+# anchor, nor is the two-space "ResumedActivity:" trailer. A section ends at the next stack or at a line indented less
+# than two spaces.
+function Anchor-Pinned {
+  $anchor = "$($cfg["PKG"])/.PipAnchorActivity"
+  $pinned = $false
+  foreach ($line in @(A shell "dumpsys activity activities")) {
+    if ($line -match '^ *Stack #\d+:') { $pinned = $line -match 'mode=pinned'; continue }
+    if ($line -match '^ ?\S') { $pinned = $false }
+    if ($pinned -and $line -match '^    ' -and $line.Contains($anchor)) { return $true }
+  }
+  return $false
+}
+
+# Waits up to ANCHOR_WAIT_SECONDS for the anchor to be pinned (mirror of handsfree.sh's await_anchor).
+function Await-Anchor {
+  $wait = if ($env:ANCHOR_WAIT_SECONDS) { [int]$env:ANCHOR_WAIT_SECONDS } else { 15 }
+  for ($i = 0; $i -lt $wait; $i++) {
+    if (Anchor-Pinned) { return $true }
+    Start-Sleep -Seconds 1
+  }
+  return $false
+}
+
 # ----- launch + standby ------------------------------------------------------
 function Launch-App {
   Step "Opening Jarvis once (imports your key, enables auto-start on reboot)"
   A shell "am start -n $($cfg["LAUNCH_ACTIVITY"])" | Out-Null
   Ok "Launched"
 }
+# Bring the resident service up to standby: it stays warm for the next "hey jarvis" / tap and pins the PiP anchor
+# (Jarvis's corner window), which lets its wake detector hear. No reboot needed. Then wait up to
+# ANCHOR_WAIT_SECONDS for the anchor to be pinned (mirror of handsfree.sh's report_anchor).
 function Start-Standby {
-  Step "Starting Jarvis's background service (stays warm for the next 'hey jarvis')"
+  Step "Starting Jarvis's background service and hands-free 'hey jarvis'"
   A shell "am broadcast -a $($cfg["STANDBY_ACTION"]) -n $($cfg["RECEIVER"]) -f 0x20" | Out-Null
   Ok "Running in standby"
+  if (Await-Anchor) {
+    Ok "Hands-free on: Jarvis's corner window (the anchor) is pinned, so 'hey jarvis' works from any screen"
+    return
+  }
+  Warn "Jarvis's corner window hasn't shown yet; 'hey jarvis' works once it's pinned. If it doesn't appear, open"
+  Warn "Jarvis once, and check that hands-free is on in Jarvis > Settings."
 }
 
 # ----- top-level actions -----------------------------------------------------
@@ -357,6 +454,8 @@ if ($Status) {
   Write-Host "  Jarvis: $(if ($inst) {'installed'} else {'not installed'})"
   Write-Host "  Gemini API key: $(if (Key-Present) {'set'} else {'NOT set - Jarvis cannot answer'})"
   Write-Host "  Search key: $(if (Search-Key-Present) {'set'} else {'not set (optional: Web search on Gemini 4)'})"
+  Write-Host "  Hands-free: $(if (Anchor-Pinned) {"on (Jarvis's corner window is pinned)"} else {"off (Jarvis's corner window isn't showing; open Jarvis once, or check Jarvis > Settings)"})"
+  Write-Host "  Hey Alexa detector: $(HeyAlexa-State)"
   exit 0
 }
 
@@ -366,6 +465,7 @@ if ($Uninstall) {
   Step "Stopping and removing Jarvis"
   A shell am force-stop $cfg["PKG"] | Out-Null
   A uninstall $cfg["PKG"] | Out-Null
+  Restore-HeyAlexa
   Write-Host "`n[ok] Done. Jarvis removed." -ForegroundColor Green
   exit 0
 }
@@ -409,6 +509,8 @@ Write-Host "Jarvis installer" -ForegroundColor White
 Write-Host "Installs the Jarvis voice assistant on your Portal and starts it.`n" -ForegroundColor DarkGray
 Wait-Device
 Install-App
+Remove-PortalWake
+Disable-HeyAlexa
 Grant-Permissions
 [void](Provision-Key $false)   # discard the bool — the final Key-Present check below drives the message
 [void](Provision-SearchKey $false)
@@ -416,7 +518,7 @@ Launch-App
 Start-Standby
 Write-Host "`n[ok] Done. Jarvis is installed and ready." -ForegroundColor Green
 if (Key-Present) {
-  Write-Host "Say 'hey jarvis' near the Portal (needs portal-wake installed), or open Jarvis and tap 'Tap to talk'." -ForegroundColor DarkGray
+  Write-Host "Say 'hey jarvis' near the Portal, or open Jarvis and tap 'Tap to talk'." -ForegroundColor DarkGray
 } else {
   Write-Host "No API key set - open Jarvis > Settings > API key to add one, or re-run with -Key. Until then it can't answer." -ForegroundColor Yellow
 }

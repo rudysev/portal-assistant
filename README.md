@@ -41,12 +41,12 @@ step‑by‑step instructions — including how the API key works and how to cha
 
 > **Gemini (default) needs your own API key.** It's free, stays only on your Portal, and Gemini
 > conversations won't connect without one. Install without it and add it later in **Settings → API key**,
-> or switch to a [local server](#local-server-backend). Hands‑free **"hey jarvis"** works on its own on
-> **Gen 2** (Android 10) while Jarvis is on screen; on **Gen 1** (Android 9) it needs the companion
-> **portal-wake** app — details under [Talking to it](#talking-to-it).
+> or switch to a [local server](#local-server-backend). Hands‑free **"hey jarvis"** works on every Portal
+> with nothing else to install — details under [Talking to it](#talking-to-it).
 
-Developers building from source: see the build/run notes in `CLAUDE.md` and use `./setup.sh`. Turn on the
-repo's git hooks once per clone with `git config core.hooksPath .githooks`.
+Developers building from source: this repo builds on its own (JDK 21 + Android SDK; the capture and wake code is
+the in-repo `:commons` and `:commons-android` modules). See the build/run notes in `CLAUDE.md` and use
+`./setup.sh`. Turn on the repo's git hooks once per clone with `git config core.hooksPath .githooks`.
 
 ### Local server backend
 
@@ -57,16 +57,13 @@ key hide; the host owns the model.
 
 ## Talking to it
 
-- **"Hey Jarvis, …"** — hands-free wake. Where it works depends on the Portal's Android version:
-
-  | Scenario | Wake path |
-  |---|---|
-  | **Gen 1** (Android 9), any state | the companion **`portal-wake`** app (background) |
-  | **Gen 2** (Android 10), app open | Jarvis's **own foreground** detector — no `portal-wake` needed |
-  | **Gen 2**, app in background | *no hands-free wake* (Android 10 silences a background mic) — tap **Tap to talk** |
-
-  So on Gen 1 install `portal-wake` for hands-free anywhere; on Gen 2 hands-free works whenever Jarvis is on
-  screen, and you tap to talk when it isn't.
+- **"Hey Jarvis, …"** — hands-free wake, on every Portal, from any screen. Jarvis listens for it itself, on the
+  device. The Portal only lets an app hear the mic while one of its windows is visible, so Jarvis keeps a small
+  window in the **bottom-right corner** (the resting orb) while another app or the launcher is in front. Tap it to
+  open Jarvis. The window has no close button on a Portal+ gen1 or a Portal gen2; if it does go
+  away, Jarvis puts it back after a short while. If "hey jarvis" can't work (the corner window is gone, or the
+  Portal silences the mic), the home screen says why. Don't want the corner window? Turn off **Settings →
+  Hands-free → Listen for "hey Jarvis"** (on gen1 the only way to remove it) and tap to talk instead.
 - **Tap to talk** — open the app and tap to start a turn directly, on any setup.
 - **Listening tone** — a soft tone plays the moment Jarvis starts listening (wake word or tap to talk), so you
   know it heard you without looking. Turn it off in **Settings → Sounds**.
@@ -104,8 +101,7 @@ Jarvis can call tools that live in **other native apps**. Any installed app can 
 capability — "turn on the kitchen lights", "arm the alarm", "start the robot vacuum" — without forking or
 rebuilding this one. Jarvis discovers tool-provider apps at runtime; you just install one and switch it on.
 
-The contract is the public `ToolContract`: where wake
-plugins add a "hey X", tool providers add **function-calling tools**. A provider app does **not** need to
+The contract is the public `ToolContract`: tool providers add **function-calling tools**. A provider app does **not** need to
 depend on this repo — the literal strings below *are* the contract.
 
 **1. Declare an exported `ContentProvider`** carrying two meta-data strings: `com.portal.assistant.tools`,
@@ -177,3 +173,6 @@ can talk to. It is a sideloaded app for discontinued devices and is **use-at-you
 warranty; no guarantees). With **Gemini**, live mic audio streams to **Google's Gemini Live API** under
 your API key (Google's terms/privacy). With **Local server**, audio stays on your LAN (your host). See
 [DISCLAIMER.md](DISCLAIMER.md) for the full text and privacy notes.
+
+The capture and wake modules (`commons/`, `commons-android/`) come from portal-commons and are under the MIT
+License: see [`licenses/portal-commons-MIT.txt`](licenses/portal-commons-MIT.txt).

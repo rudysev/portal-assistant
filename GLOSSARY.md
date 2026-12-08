@@ -109,8 +109,8 @@ beside the End button once there's a transcript.
 _Avoid_: Visualizer, waveform, bubble
 
 **Standby**:
-Jarvis is ready between conversations but holds no mic and isn't listening — the next trigger starts a
-conversation without delay.
+Jarvis is ready between conversations: no conversation holds the mic (only **foreground wake** may be listening for
+the wake word), and the next trigger starts a conversation without delay.
 _Avoid_: Idle (that's the home screen), sleep
 
 ### Starting a conversation
@@ -132,10 +132,31 @@ The trigger of saying "hey jarvis". Always starts a fresh conversation.
 _Avoid_: Hotword, wake (on its own)
 
 **Foreground wake**:
-Jarvis listening for the wake word itself, only on a Portal gen2 and only while the app is on screen — there, a
-background mic is silenced, so portal-wake can't hand off. It needs a one-time download of the wake model first,
-and stays off for the rest of the session if that model can't be set up.
-_Avoid_: Wake detector, hotword, hands-free mode
+Jarvis listening for the wake word itself, on any Portal, while Jarvis counts as foreground — its main screen is in
+front or the **PiP anchor** is pinned. The Portal silences the mic of an app with nothing visible, so it pauses
+whenever neither is true, and during a call (a call always wins the mic). It keeps listening while the Portal sleeps (screen off or screen saver), if Jarvis counted
+as foreground when it fell asleep: the Portal keeps that mic, and the anchor stays pinned. A wake while asleep is
+voice only: Jarvis doesn't turn the screen on, so the orange bar stays unseen. It needs a one-time download of the wake model first, and stays off for the rest of the
+session if that model can't be set up.
+_Avoid_: Wake detector (that's the part that hears the phrase), hotword, hands-free mode
+
+**PiP anchor**:
+Jarvis's small picture-in-picture window in the bottom-right corner, showing the resting **Orb**. It exists only to
+keep Jarvis counted as foreground with another app in front, so the wake word and the conversation it starts hear
+real audio. Pinned when Jarvis comes up to standby; expanding it opens the main screen. Where the PiP menu offers a
+close, closing it dismisses it; on gen1 it has none (and dragging doesn't dismiss), so the **Hands-free** switch is
+how a user removes it.
+_Avoid_: Overlay, floating window, bubble, PiP (on its own)
+
+**Hands-free**:
+Starting a conversation with the wake word rather than a tap. A Settings switch, on by default: on, Jarvis runs
+**foreground wake** and keeps the **PiP anchor** pinned; off, it does neither, and a mic tap is the way in.
+_Avoid_: Always listening, voice wake
+
+**Deaf**:
+Hands-free is on but Jarvis can't hear the wake word: the **PiP anchor** is lost, or the Portal is silencing
+the mic while Jarvis counts as foreground. Jarvis says so, with the reason, on the idle home; a mic tap still works.
+_Avoid_: Wake off (that's hands-free switched off), muted
 
 **Mic tap**:
 The trigger of tapping the mic in the app. Resumes the on-screen conversation if there is one.
@@ -160,6 +181,60 @@ The mic audio captured while a voice conversation's connection to the voice back
 the user's opening words aren't lost, and sent ahead of the live audio once Jarvis starts listening. Only for a
 voice query (wake word or mic tap), never for a suggestion chip; holds at most the most recent ~5 s.
 _Avoid_: Pre-roll, connect window (the time, not the audio), buffer-while-connecting
+
+**Capture request**:
+The span during which a mic user (**foreground wake** or a conversation) wants capture running: from a start that
+begins it to the next pause, close or **capture loss**. A start while a request is open joins it, unless it brings a
+different listener, which ends the open request and begins a new one.
+_Avoid_: Generation, run (one capture thread may rebuild its device several times within a request)
+
+**Capture loss**:
+Capture not running, or running but delivering no audio, during a **capture request** for a reason the mic user
+didn't ask for. It ends the request, and is reported at most once per request with one of three causes: **not
+granted** (the mic could not be opened), **dropped** (capture was running and died, including a failed rebuild) or
+**silenced** (capture runs but delivers only digital silence, except while the Portal plays audio: gen2 zeroes the
+mic while its speaker plays loud, an echo gate, which is no loss).
+_Avoid_: Capture stopped (a requested pause also stops capture), mic error
+
+### Wake detection
+
+**Wake model**:
+The Vosk acoustic model the **Decoders** are built from, downloaded once on first run and unpacked on the Portal.
+_Avoid_: Model (on its own, that's the Gemini **Model**), model dir
+
+**Decoder**:
+Vosk's streaming speech recognizer, built for one grammar, that turns audio frames into partial and final decodes.
+_Avoid_: Recognizer (overloaded with the Vosk class and the old wrapper)
+
+**Wake detector**:
+What turns captured frames into wakes once the **wake model** has loaded: it adopts the model when it arrives, holds
+the **pre-ready buffer** until then and replays it afterwards, and feeds every frame outside the **handoff cooldown**
+to the **wake decoder**.
+_Avoid_: Detector engine, recognizer
+
+**Wake decoder**:
+One **Decoder** for "hey jarvis", and the judgement of each decode it finalizes as a wake, a near-miss or nothing. It
+bounds the **lattice** with the **idle reset**.
+_Avoid_: Decoder session, recognizer
+
+**Lattice**:
+The Decoder's in-memory hypothesis state for the current utterance; it grows until a natural endpoint or a reset
+bounds it.
+_Avoid_: Current utterance buffer
+
+**Idle reset**:
+A backstop reset of the Decoder that bounds the **lattice** when no natural endpoint has done so for too long.
+_Avoid_: Periodic reset, lattice flush
+
+**Handoff cooldown**:
+The window after a wake during which the **wake detector** ignores every frame, so no second wake arises before
+**foreground wake** pauses capture to hand the mic to the conversation.
+_Avoid_: Fire cooldown, de-dupe window
+
+**Pre-ready buffer**:
+The most recent frames captured while the **wake model** is still loading, held so they can be replayed once it is
+ready.
+_Avoid_: Flush buffer (replaying it is a "replay", not a "flush")
 
 ### Sounds
 

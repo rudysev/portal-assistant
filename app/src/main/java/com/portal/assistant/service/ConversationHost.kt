@@ -24,7 +24,8 @@ interface ConversationNotices {
 
 /**
  * [AssistantService]'s own rules: standby ↔ at most one [Conversation]. A trigger while one is live starts nothing; a
- * refused trigger posts its notice and re-arms wake; every way back to standby (the conversation's own end, [end],
+ * refused trigger posts its notice and re-arms wake; a call ends the live conversation and refuses triggers until it's
+ * over; every way back to standby (the conversation's own end, [end],
  * [newConversation]) refreshes the notification and re-arms wake. It never decides how a conversation opens or runs:
  * the only refusal rule is the engine's. Every call, and `onEnded`, runs on the main thread.
  */
@@ -35,6 +36,20 @@ class ConversationHost(
     private val onActiveChanged: (active: Boolean) -> Unit,
 ) {
     private var conversation: Conversation? = null
+    private var inCall = false
+
+    /**
+     * A call (phone or video, ringing or active) started or ended. A call always wins the mic: one that starts ends
+     * the live conversation, and no trigger starts one until it's over ([start] refuses with [ON_A_CALL]).
+     */
+    fun callChanged(inCall: Boolean) {
+        if (inCall == this.inCall) return
+        this.inCall = inCall
+        if (inCall && conversation != null) {
+            DebugLog.log("call started → ending the conversation")
+            end()
+        }
+    }
 
     val live: Boolean get() = conversation != null
 
@@ -43,7 +58,20 @@ class ConversationHost(
         // choice. This holds in BOTH phases: during SPEAKING (half-duplex, mic muted, no barge-in) and during
         // LISTENING/multi-turn re-listen (a second wake/tap can't start a parallel conversation or "refresh"
         // the turn — the user just keeps talking).
-        if (conversation != null) return
+        when {
+            conversation != null -> Unit
+
+            inCall -> {
+                DebugLog.log("AssistantService START (trigger=${trigger.logLabel}) refused — on a call")
+                conversationNotices.postNotice(ON_A_CALL)
+            }
+
+            else -> open(trigger)
+        }
+    }
+
+    /** Free the mic slot, build and start a conversation; a refused one posts its notice and re-arms wake. */
+    private fun open(trigger: Trigger) {
         conversationWake.conversationStarting() // free the single mic slot before the conversation opens it
         val builtConversation = buildConversation {
             // The engine has already torn down (mic released, bar hidden) before this fires.
@@ -94,5 +122,10 @@ class ConversationHost(
         conversation = null
         onActiveChanged(false)
         conversationWake.conversationEnded()
+    }
+
+    companion object {
+        /** The notice for a trigger refused during a call. */
+        const val ON_A_CALL = "Jarvis is off during a call."
     }
 }
